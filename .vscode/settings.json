@@ -1,0 +1,12 @@
+{
+    "python-envs.defaultEnvManager": "ms-python.python:venv",
+    "trae.tab.enableRename": false,
+    "trae.tab.enableAutoImport": false,
+    "python-envs.pythonProjects": [
+        {
+            "path": "serial",
+            "envManager": "ms-python.python:venv",
+            "packageManager": "ms-python.python:pip"
+        }
+    ]
+}

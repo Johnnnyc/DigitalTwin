@@ -1,0 +1,49 @@
+# ---------- .NET 构建产物 ----------
+bin/
+obj/
+publish/
+build_output/
+*.user
+*.suo
+
+# ---------- Visual Studio ----------
+.vs/
+.vscodecsdt/
+
+# ---------- 数据库文件 ----------
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# ---------- 运行日志与调试临时文件 ----------
+*.log
+*.log.err
+_n.txt
+_net2.txt
+_pt.txt
+_qk.json
+_qk.txt
+_str.txt
+_x1.txt
+_x2.txt
+_x3.txt
+_x4.txt
+
+# ---------- 大型 3D 模型资源 ----------
+DigitalTwin.Api/wwwroot/models/*.glb
+
+# ---------- 含密钥/内网信息的本地配置（参考同名 example 文件） ----------
+DigitalTwin.Api/config.xlsx
+DigitalTwin.Api/appsettings.json
+ESP32-Tablestore/config.py
+
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+.venv/
+
+# ---------- 编辑器与系统 ----------
+.DS_Store
+Thumbs.db

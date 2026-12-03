@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>数字孪生系统 - 生产现场监控中心</title>
+    <link rel="stylesheet" href="/css/dashboard.css?v=20260723d">
+    <link rel="stylesheet" href="/css/hengliang-2.5d.css?v=20260814g">
+    <link rel="stylesheet" href="/css/qiaoke.css?v=20260811a">
+    <link rel="stylesheet" href="/css/exhaust.css?v=20261110b">
+    <script src="/js/three.min.js"></script>
+    <script src="/js/GLTFLoader.js"></script>
+    <script src="/js/OrbitControls.js"></script>
+    <script src="/js/chart.umd.min.js"></script>
+    <script src="/js/signalr.min.js"></script>
+</head>
+<body>
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-brand">
+            <div class="brand-icon">
+                <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+                    <rect width="32" height="32" rx="8" fill="url(#brandGrad)"/>
+                    <path d="M8 16L14 10L20 16L26 10" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M8 22L14 16L20 22L26 16" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.5"/>
+                    <defs><linearGradient id="brandGrad" x1="0" y1="0" x2="32" y2="32"><stop stop-color="#00d4ff"/><stop offset="1" stop-color="#0066ff"/></linearGradient></defs>
+                </svg>
+            </div>
+            <div class="brand-text">
+                <span class="brand-title">数字孪生</span>
+                <span class="brand-sub">Digital Twin</span>
+            </div>
+        </div>
+        <nav class="sidebar-nav">
+            <a class="nav-item active" data-page="dashboard">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                <span>监控大屏</span>
+            </a>
+            <a class="nav-item" data-page="devices">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                <span>设备管理</span>
+            </a>
+            <a class="nav-item" data-page="trends">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                <span>设备状态</span>
+            </a>
+            <a class="nav-item" data-page="alarms">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                <span>报警记录</span>
+            </a>
+            <a class="nav-item" data-page="exhaust">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.59 4.59A2 2 0 1 1 11 8H2"/><path d="M17.73 7.73A2.5 2.5 0 1 1 19.5 12H2"/><path d="M12.59 19.41A2 2 0 1 0 14 16H2"/></svg>
+                <span>废气处理</span>
+            </a>
+        </nav>
+        <div class="sidebar-footer">
+            <div class="sys-info">
+                <span class="sys-version">v2.0</span>
+                <span class="sys-status" id="sysUptime">--</span>
+            </div>
+        </div>
+    </aside>
+
+    <div class="overlay" id="overlay"></div>
+
+    <main class="main">
+        <header class="topbar">
+            <button class="menu-toggle" id="menuToggle" aria-label="菜单">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+            </button>
+            <div class="topbar-title" id="pageTitle">监控大屏</div>
+            <div class="topbar-right">
+                <div class="connection-badge" id="connectionBadge">
+                    <span class="conn-dot"></span>
+                    <span class="conn-text">未连接</span>
+                </div>
+                <div class="live-clock" id="liveClock">--</div>
+                <button class="theme-toggle" id="fullscreenToggle" aria-label="全屏" title="全屏 (F11)">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                </button>
+                <button class="theme-toggle" id="themeToggle" aria-label="切换主题">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+                </button>
+            </div>
+        </header>
+
+        <div class="page-content" id="pageContent">
+            <!-- Dashboard Page -->
+            <section class="page active" id="page-dashboard">
+                <div class="stats-row" id="statsRow">
+                    <div class="stat-card">
+                        <div class="stat-icon" style="background:rgba(0,212,255,0.15);color:#00d4ff;">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                        </div>
+                        <div class="stat-body">
+                            <div class="stat-value" id="totalDevices">0</div>
+                            <div class="stat-label">设备总数</div>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon" style="background:rgba(0,230,118,0.15);color:#00e676;">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                        </div>
+                        <div class="stat-body">
+                            <div class="stat-value" id="runningDevices">0</div>
+                            <div class="stat-label">运行中</div>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon" style="background:rgba(255,215,64,0.15);color:#ffd740;">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                        </div>
+                        <div class="stat-body">
+                            <div class="stat-value" id="idleDevices">0</div>
+                            <div class="stat-label">待机</div>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon" style="background:rgba(255,82,82,0.15);color:#ff5252;">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                        </div>
+                        <div class="stat-body">
+                            <div class="stat-value" id="faultDevices">0</div>
+                            <div class="stat-label">故障</div>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon" style="background:rgba(124,77,255,0.15);color:#7c4dff;">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+                        </div>
+                        <div class="stat-body">
+                            <div class="stat-value" id="offlineDevices">0</div>
+                            <div class="stat-label">离线/维护</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="content-grid">
+                    <div class="panel panel-span-2">
+                        <div class="panel-header">
+                            <h3>设备实时状态</h3>
+                            <div class="panel-actions">
+                                <div class="search-box">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                                    <input type="text" id="deviceSearch" placeholder="搜索设备名称或编号..." autocomplete="off">
+                                </div>
+                                <span class="device-count" id="deviceCountDisplay">0 台设备</span>
+                            </div>
+                        </div>
+                        <div class="device-grid" id="deviceGrid">
+                            <div class="empty-state">
+                                <div class="empty-icon">
+                                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                                </div>
+                                <p>加载中...</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="panel">
+                        <div class="panel-header">
+                            <h3>参数趋势图</h3>
+                        </div>
+                        <div class="chart-controls">
+                            <select id="trendDevice">
+                                <option value="">选择设备...</option>
+                            </select>
+                            <select id="trendParam">
+                                <option value="">选择参数...</option>
+                            </select>
+                            <button class="btn-icon" id="refreshTrend" title="刷新">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                            </button>
+                        </div>
+                        <div class="chart-wrap">
+                            <canvas id="trendChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="panel">
+                        <div class="panel-header">
+                            <h3>报警记录</h3>
+                            <span class="badge badge-danger" id="alarmCount">0</span>
+                        </div>
+                        <div class="alarm-list" id="alarmList">
+                            <div class="empty-state">
+                                <div class="empty-icon">
+                                    <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+                                </div>
+                                <p>无报警记录</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Devices Page -->
+            <section class="page" id="page-devices">
+                <div class="devices-3d-container">
+                    <div class="devices-3d-header">
+                        <h2>3D 设备管理</h2>
+                        <div class="devices-3d-controls">
+                            <select id="deviceTypeFilter">
+                                <option value="">全部设备类型</option>
+                                <option value="焊接工位">焊接工位</option>
+                                <option value="凸焊机">凸焊机</option>
+                                <option value="数控机床">数控机床</option>
+                                <option value="注塑机">注塑机</option>
+                                <option value="空压机">空压机</option>
+                                <option value="传送带">传送带</option>
+                                <option value="焊接机器人">焊接机器人</option>
+                                <option value="温湿度传感器">温湿度传感器</option>
+                            </select>
+                            <select id="deviceStatusFilter">
+                                <option value="">全部状态</option>
+                                <option value="Running">运行中</option>
+                                <option value="Idle">待机</option>
+                                <option value="Fault">故障</option>
+                                <option value="Offline">离线</option>
+                                <option value="Maintenance">维护中</option>
+                            </select>
+                            <button class="btn-3d" id="resetCameraBtn" title="重置视角">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                                重置视角
+                            </button>
+                        </div>
+                    </div>
+                    <div class="devices-3d-layout">
+                        <div class="scene-3d-container">
+                            <canvas id="scene3d"></canvas>
+                            <div class="scene-th-panel" id="sceneTHPanel">
+                                <div class="th-panel-title">🌡️ 环境温湿度</div>
+                                <div class="th-panel-value" id="thTemperature">-- °C</div>
+                                <div class="th-panel-value" id="thHumidity">-- %RH</div>
+                                <div class="th-panel-status" id="thStatus">离线</div>
+                            </div>
+                            <div class="scene-3d-info">
+                                <span id="deviceCount3d">设备: 0</span>
+                                <span id="sceneHint">鼠标左键旋转 · 右键平移 · 滚轮缩放</span>
+                            </div>
+                        </div>
+                        <div class="device-detail-panel" id="deviceDetailPanel">
+                            <div class="detail-placeholder">
+                                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.4">
+                                    <rect x="2" y="3" width="20" height="14" rx="2"/>
+                                    <line x1="8" y1="21" x2="16" y2="21"/>
+                                    <line x1="12" y1="17" x2="12" y2="21"/>
+                                </svg>
+                                <p>点击 3D 场景中的设备查看详情</p>
+                            </div>
+                            <div class="detail-content" id="deviceDetailContent" style="display:none;">
+                                <div class="detail-header">
+                                    <div class="detail-status" id="detailStatus"></div>
+                                    <h3 id="deviceName3d"></h3>
+                                    <span class="detail-code" id="deviceCode3d"></span>
+                                </div>
+                                <div class="detail-info">
+                                    <div class="info-row">
+                                        <span class="info-label">设备类型</span>
+                                        <span class="info-value" id="deviceType3d"></span>
+                                    </div>
+                                    <div class="info-row">
+                                        <span class="info-label">位置</span>
+                                        <span class="info-value" id="deviceLocation3d"></span>
+                                    </div>
+                                    <div class="info-row">
+                                        <span class="info-label">通信协议</span>
+                                        <span class="info-value" id="deviceProtocol3d"></span>
+                                    </div>
+                                    <div class="info-row" id="serialInfoRow" style="display:none;">
+                                        <span class="info-label">串口配置</span>
+                                        <span class="info-value" id="deviceSerial3d"></span>
+                                    </div>
+                                    <div class="info-row">
+                                        <span class="info-label">最后更新</span>
+                                        <span class="info-value" id="deviceUpdated3d"></span>
+                                    </div>
+                                </div>
+                                <div class="detail-params">
+                                    <h4>实时参数</h4>
+                                    <div id="deviceParamsList"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Equipment Status Page (formerly Trends) -->
+            <section class="page" id="page-trends">
+                <div class="equip-status-container">
+                    <!-- Sub Tabs: 设备运行数据 / 传感器屏蔽 -->
+                    <div class="equip-tabs">
+                        <button class="equip-tab active" data-equip-tab="equip-running">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                            设备运行数据
+                        </button>
+                        <button class="equip-tab" data-equip-tab="equip-sensor-mask">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>
+                            传感器屏蔽
+                        </button>
+                    </div>
+
+                    <!-- Tab Content: 设备运行数据 -->
+                    <div class="equip-tab-content active" id="equip-tab-equip-running">
+                        <div class="page-placeholder">
+                            <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" opacity="0.3"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                            <p>设备运行数据 — 开发中</p>
+                        </div>
+                    </div>
+
+                    <!-- Tab Content: 传感器屏蔽 -->
+                    <div class="equip-tab-content" id="equip-tab-equip-sensor-mask">
+                        <!-- Line Selection -->
+                        <div class="line-selector">
+                            <span class="line-selector-label">线体选择：</span>
+                            <div class="line-buttons">
+                                <button class="line-btn" data-line="qiaoke">桥壳线</button>
+                                <button class="line-btn" data-line="qianhoufu">前后幅</button>
+                                <button class="line-btn" data-line="paiqi">排气</button>
+                                <button class="line-btn active" data-line="hengliang">横梁</button>
+                                <button class="line-btn" data-line="baibi">摆臂</button>
+                            </div>
+                        </div>
+
+                        <!-- Line Content Panels -->
+                        <div class="line-content" id="line-content-qiaoke">
+                            <!-- 桥壳线：3条线 A/B/C，上面70% 站点形状图 -->
+                            <div class="qiaoke-stations-area" id="qiaokeStationsArea">
+                                <!-- 由 JS 动态渲染 -->
+                            </div>
+                            <!-- 下面30%：图表 + 屏蔽记录 -->
+                            <div class="qiaoke-bottom-area">
+                                <div class="bottom-chart-panel">
+                                    <div class="panel-header">
+                                        <h3>设备状态统计</h3>
+                                    </div>
+                                    <div class="chart-wrap">
+                                        <canvas id="qiaokeStatsChart"></canvas>
+                                    </div>
+                                </div>
+                                <div class="bottom-scroll-panel">
+                                    <div class="panel-header">
+                                        <h3>屏蔽记录</h3>
+                                    </div>
+                                    <div class="mask-scroll-list" id="qiaokeMaskScrollList">
+                                        <!-- 滚动列表由 JS 动态渲染 -->
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="line-content" id="line-content-qianhoufu">
+                            <div class="page-placeholder">
+                                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" opacity="0.3"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>
+                                <p>前后幅传感器屏蔽 — 开发中</p>
+                            </div>
+                        </div>
+                        <div class="line-content" id="line-content-paiqi">
+                            <div class="page-placeholder">
+                                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" opacity="0.3"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>
+                                <p>排气传感器屏蔽 — 开发中</p>
+                            </div>
+                        </div>
+                        <div class="line-content active" id="line-content-hengliang">
+                            <!-- 横梁线：上面70% 站点形状图 -->
+                            <div class="hengliang-stations-area" id="hengliangStationsArea">
+                                <!-- 由 JS 动态渲染 -->
+                            </div>
+                            <!-- 下面30%：图表 + 屏蔽记录 -->
+                            <div class="hengliang-bottom-area">
+                                <div class="bottom-chart-panel">
+                                    <div class="panel-header">
+                                        <h3>设备状态统计</h3>
+                                    </div>
+                                    <div class="chart-wrap">
+                                        <canvas id="hengliangStatsChart"></canvas>
+                                    </div>
+                                </div>
+                                <div class="bottom-scroll-panel">
+                                    <div class="panel-header">
+                                        <h3>屏蔽记录</h3>
+                                    </div>
+                                    <div class="mask-scroll-list" id="maskScrollList">
+                                        <!-- 滚动列表由 JS 动态渲染 -->
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="line-content" id="line-content-baibi">
+                            <div class="page-placeholder">
+                                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" opacity="0.3"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>
+                                <p>摆臂传感器屏蔽 — 开发中</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Alarms Page -->
+            <section class="page" id="page-alarms">
+                <div class="page-placeholder">
+                    <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" opacity="0.3"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                    <p>报警记录页面 — 开发中</p>
+                </div>
+            </section>
+
+            <!-- Exhaust Gas Treatment Monitoring Page -->
+            <section class="page" id="page-exhaust">
+                <div class="exhaust">
+                    <div class="ex-main">
+                        <!-- 左列 -->
+                        <div class="col">
+                            <!-- 区域1 运行总览 -->
+                            <section class="ex-panel region1">
+                                <span class="corner tl"></span><span class="corner tr"></span>
+                                <span class="corner bl"></span><span class="corner br"></span>
+                                <div class="p-head">
+                                    <svg class="hicon" viewBox="0 0 24 24" fill="none">
+                                        <path d="M12 2.4 20.2 7v10L12 21.6 3.8 17V7L12 2.4Z" stroke="#35d2ff" stroke-width="1.6" fill="rgba(53,210,255,.10)"/>
+                                        <rect x="7.6" y="8.6" width="8.8" height="2" rx="1" fill="#7fe6ff"/>
+                                        <rect x="7.6" y="12" width="5.6" height="2" rx="1" fill="#7fe6ff"/>
+                                        <rect x="7.6" y="15.4" width="8.8" height="2" rx="1" fill="#7fe6ff"/>
+                                    </svg>
+                                    <h2>运行总览</h2>
+                                </div>
+                                <div class="p-body">
+                                    <div class="subhead">
+                                        <svg viewBox="0 0 24 24" fill="none">
+                                            <path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0" stroke="#5fd8ff" stroke-width="1.8" stroke-linecap="round"/>
+                                            <rect x="14" y="5" width="4" height="4" rx="1" fill="#7fe6ff"/>
+                                            <rect x="6" y="10" width="4" height="4" rx="1" fill="#7fe6ff"/>
+                                            <rect x="16" y="15" width="4" height="4" rx="1" fill="#7fe6ff"/>
+                                        </svg>
+                                        <span>运行概览</span>
+                                    </div>
+                                    <div class="ov-row glowline">
+                                        <span class="arrow"></span>
+                                        <span class="lbl">运行模式</span>
+                                        <span class="val" id="v-runmode">远程自动</span>
+                                    </div>
+                                    <div class="ov-row">
+                                        <span class="arrow"></span>
+                                        <span class="lbl">系统状态</span>
+                                        <span class="val" id="v-sysstate">运行中</span>
+                                    </div>
+                                    <div class="ov-row">
+                                        <span class="arrow"></span>
+                                        <span class="lbl">通讯状态</span>
+                                        <span class="val" id="v-comm">正常</span>
+                                    </div>
+                                    <div class="ov-row">
+                                        <span class="arrow"></span>
+                                        <span class="lbl">故障计数</span>
+                                        <span class="val" id="v-fault">0</span>
+                                    </div>
+                                </div>
+                            </section>
+
+                            <!-- 设备外观 -->
+                            <section class="ex-panel room-panel">
+                                <span class="corner tl"></span><span class="corner tr"></span>
+                                <span class="corner bl"></span><span class="corner br"></span>
+                                <div class="p-body">
+                                    <svg class="room-svg" viewBox="10 58 400 240" preserveAspectRatio="xMidYMid meet">
+                                        <defs>
+                                            <linearGradient id="rmFace" x1="0" y1="0" x2="1" y2="1">
+                                                <stop offset="0" stop-color="#0b2a52" stop-opacity=".95"/>
+                                                <stop offset="1" stop-color="#04101f" stop-opacity=".95"/>
+                                            </linearGradient>
+                                            <linearGradient id="rmTop" x1="0" y1="0" x2="1" y2="1">
+                                                <stop offset="0" stop-color="#175384"/>
+                                                <stop offset="1" stop-color="#0a2440"/>
+                                            </linearGradient>
+                                            <linearGradient id="rmSide" x1="0" y1="0" x2="1" y2="1">
+                                                <stop offset="0" stop-color="#0d3358"/>
+                                                <stop offset="1" stop-color="#061625"/>
+                                            </linearGradient>
+                                            <filter id="rmGlow" x="-40%" y="-40%" width="180%" height="180%">
+                                                <feGaussianBlur stdDeviation="3" result="b"/>
+                                                <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+                                            </filter>
+                                        </defs>
+
+                                        <g filter="url(#rmGlow)" stroke="#3fd0ff" stroke-width="1.3" fill="none" opacity=".9">
+                                            <path d="M40 262 L210 296 L392 262 L222 228 Z" stroke="#1d79b8" stroke-width="1" opacity=".55"/>
+                                            <path d="M120 128 L236 104 L236 208 L120 232 Z" fill="url(#rmFace)"/>
+                                            <path d="M120 128 L236 104 L318 122 L202 148 Z" fill="url(#rmTop)"/>
+                                            <path d="M236 104 L318 122 L318 226 L236 208 Z" fill="url(#rmSide)" opacity=".75"/>
+                                            <circle cx="178" cy="180" r="34" stroke="#4fd8ff" stroke-width="1.6"/>
+                                            <circle cx="178" cy="180" r="27" stroke="#2a9bd8" stroke-width="1" opacity=".7"/>
+                                            <g transform="translate(178,180)">
+                                                <g class="blades-spin-slow">
+                                                    <animateTransform attributeName="transform" type="rotate" from="0 0 0" to="360 0 0" dur="5.2s" repeatCount="indefinite"/>
+                                                    <g fill="rgba(127,230,255,.22)" stroke="#7fe6ff" stroke-width="1.2" opacity=".95">
+                                                        <path d="M0 0 C11 -4 20 -15 23 -27 C14 -24 5 -13 0 0 Z"/>
+                                                        <path d="M0 0 C11 -4 20 -15 23 -27 C14 -24 5 -13 0 0 Z" transform="rotate(120)"/>
+                                                        <path d="M0 0 C11 -4 20 -15 23 -27 C14 -24 5 -13 0 0 Z" transform="rotate(240)"/>
+                                                    </g>
+                                                </g>
+                                            </g>
+                                            <circle cx="178" cy="180" r="7" fill="#0a2a4a" stroke="#7fe6ff"/>
+                                            <path d="M126 230 L126 244 M230 206 L230 220 M234 104 L234 96"/>
+                                            <path d="M268 116 L268 82 L288 78" stroke="#3fd0ff"/>
+                                            <circle cx="212" cy="126" r="3.2" fill="#4be3a8" opacity=".95"/>
+                                        </g>
+
+                                        <g stroke="#3fd0ff" stroke-width="1.4" fill="none" opacity=".85">
+                                            <path d="M120 176 L36 176 L36 200 L20 200" stroke="#1f86c8"/>
+                                            <path d="M36 170 L36 182 M32 176 L40 176" stroke="#5ed6ff" opacity=".8"/>
+                                        </g>
+                                        <text x="210" y="286" text-anchor="middle" fill="#7fb6da" font-size="11" letter-spacing="2">机房设备外观示意</text>
+                                    </svg>
+                                </div>
+                            </section>
+                        </div>
+
+                        <!-- 中列 -->
+                        <div class="col">
+                            <section class="ex-panel core-panel">
+                                <span class="corner tl"></span><span class="corner tr"></span>
+                                <span class="corner bl"></span><span class="corner br"></span>
+                                <div class="p-head">
+                                    <svg class="hicon" viewBox="0 0 24 24" fill="none">
+                                        <path d="M12 2.4 20.2 7v10L12 21.6 3.8 17V7L12 2.4Z" stroke="#35d2ff" stroke-width="1.6" fill="rgba(53,210,255,.10)"/>
+                                        <path d="M7 14l3-3 2.6 2.6L17 9" stroke="#7fe6ff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+                                    </svg>
+                                    <h2>核心参数</h2>
+                                </div>
+                                <div class="p-body">
+                                    <div class="params">
+                                        <div class="param"><div class="k"><i></i>风机频率</div><div class="v" id="p-freq">33.8<u>Hz</u></div></div>
+                                        <div class="param"><div class="k"><i class="g"></i>设定频率</div><div class="v" id="p-set">35.0<u>Hz</u></div></div>
+                                        <div class="param"><div class="k"><i></i>电流</div><div class="v" id="p-amp">12.9<u>A</u></div></div>
+                                        <div class="param"><div class="k"><i class="v"></i>废气温度</div><div class="v" id="p-temp">64<u>℃</u></div></div>
+                                        <div class="param"><div class="k"><i class="a"></i>有功功率 Pa</div><div class="v" id="p-pow">5.1<u>kW</u></div></div>
+                                    </div>
+
+                                    <!-- 设备全息图 -->
+                                    <div class="flow-wrap">
+                                        <svg class="flow-svg" viewBox="0 0 880 360" preserveAspectRatio="xMidYMid meet">
+                                            <defs>
+                                                <linearGradient id="pipe" x1="0" y1="0" x2="1" y2="0">
+                                                    <stop offset="0" stop-color="#0f5f95"/>
+                                                    <stop offset=".45" stop-color="#3fd0ff"/>
+                                                    <stop offset="1" stop-color="#1668a8"/>
+                                                </linearGradient>
+                                                <linearGradient id="pipeV" x1="0" y1="0" x2="0" y2="1">
+                                                    <stop offset="0" stop-color="#5ee2ff"/><stop offset="1" stop-color="#0e4c78"/>
+                                                </linearGradient>
+                                                <radialGradient id="hub" cx=".4" cy=".35">
+                                                    <stop offset="0" stop-color="#bfefff"/><stop offset=".6" stop-color="#2aa6e0"/><stop offset="1" stop-color="#0a3a63"/>
+                                                </radialGradient>
+                                                <linearGradient id="bodyBlue" x1="0" y1="0" x2="0" y2="1">
+                                                    <stop offset="0" stop-color="#123f6b"/><stop offset="1" stop-color="#061424"/>
+                                                </linearGradient>
+                                                <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+                                                    <feGaussianBlur stdDeviation="4" result="b"/>
+                                                    <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+                                                </filter>
+                                                <filter id="glowSoft" x="-60%" y="-60%" width="220%" height="220%">
+                                                    <feGaussianBlur stdDeviation="7" result="b"/>
+                                                    <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+                                                </filter>
+                                            </defs>
+
+                                            <ellipse cx="440" cy="318" rx="360" ry="22" fill="rgba(30,120,200,.14)"/>
+                                            <path d="M50 300 H830" stroke="#1d5f8a" stroke-width="1.5" opacity=".7"/>
+
+                                            <g stroke="#e8c33a" stroke-width="2" fill="none" opacity=".9">
+                                                <path d="M60 288 H820"/>
+                                                <path d="M60 296 H820"/>
+                                                <path d="M70 282 v18 M110 282 v18 M150 282 v18 M190 282 v18 M230 282 v18 M270 282 v18 M310 282 v18 M350 282 v18 M390 282 v18 M430 282 v18 M470 282 v18 M510 282 v18 M550 282 v18 M590 282 v18 M630 282 v18 M670 282 v18 M710 282 v18 M750 282 v18 M790 282 v18"/>
+                                            </g>
+
+                                            <g id="devA" class="dev stopstate">
+                                                <rect x="100" y="40" width="46" height="260" fill="rgba(20,46,74,.92)" stroke="#4fd8ff" stroke-width="2" filter="url(#glow)"/>
+                                                <g stroke="#7fe6ff" stroke-width="2" opacity=".9">
+                                                    <path d="M96 86 H150 M96 150 H150 M96 214 H150"/>
+                                                </g>
+                                                <path d="M108 40 V28 H138 V40" fill="rgba(20,46,74,.92)" stroke="#4fd8ff" stroke-width="2"/>
+                                                <g stroke="#c9b13a" stroke-width="1.6" opacity=".9">
+                                                    <path d="M88 70 V286 M98 70 V286"/>
+                                                    <path d="M88 90 H98 M88 110 H98 M88 130 H98 M88 150 H98 M88 170 H98 M88 190 H98 M88 210 H98 M88 230 H98 M88 250 H98 M88 270 H98"/>
+                                                </g>
+                                            </g>
+
+                                            <g>
+                                                <path d="M690 92 C690 44 360 44 148 100" stroke="#072a4a" stroke-width="24" fill="none" stroke-linecap="round" opacity=".95"/>
+                                                <path d="M690 92 C690 44 360 44 148 100" stroke="url(#pipe)" stroke-width="19" fill="none" stroke-linecap="round" filter="url(#glow)"/>
+                                                <path d="M690 92 C690 44 360 44 148 100" stroke="#9fefff" stroke-width="2" fill="none" opacity=".45"/>
+                                                <path class="pipe-flow" d="M690 92 C690 44 360 44 148 100"/>
+                                                <g stroke="#bfefff" stroke-width="3" opacity=".8">
+                                                    <path d="M684 80 V104 M156 92 V112"/>
+                                                </g>
+                                                <circle cx="430" cy="46" r="11" fill="#c8453a" stroke="#ff9a8a" stroke-width="1.5" filter="url(#glow)"/>
+                                                <path d="M430 38 V54" stroke="#ffd0c0" stroke-width="2"/>
+                                            </g>
+
+                                            <g>
+                                                <path d="M146 185 H250 V225 H300" stroke="#072a4a" stroke-width="20" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".95"/>
+                                                <path d="M146 185 H250 V225 H300" stroke="url(#pipe)" stroke-width="15" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+                                                <path d="M146 185 H250 V225 H300" stroke="#9fefff" stroke-width="1.6" fill="none" opacity=".45"/>
+                                                <path class="pipe-flow" d="M146 185 H250 V225 H300"/>
+                                                <g stroke="#bfefff" stroke-width="2.6" opacity=".8">
+                                                    <path d="M244 178 V192 M244 218 V232 M294 218 V232"/>
+                                                </g>
+                                            </g>
+
+                                            <g id="devB" class="dev stopstate">
+                                                <rect x="300" y="210" width="120" height="80" fill="rgba(22,52,84,.95)" stroke="#4fd8ff" stroke-width="2.2" filter="url(#glow)"/>
+                                                <path d="M300 250 H420 M340 210 V290" stroke="#2a9bd8" stroke-width="1.2" opacity=".8"/>
+                                                <path d="M312 290 V300 M408 290 V300" stroke="#2f9ed8" stroke-width="2.5"/>
+                                                <circle cx="360" cy="250" r="26" fill="rgba(8,30,56,.7)" stroke="#4fd8ff" stroke-width="1.6"/>
+                                                <g transform="translate(360,250)">
+                                                    <g class="blades-spin">
+                                                        <animateTransform attributeName="transform" type="rotate" from="0 0 0" to="360 0 0" dur="3.6s" repeatCount="indefinite"/>
+                                                        <g fill="rgba(156,234,255,.22)" stroke="#9ceaff" stroke-width="1.3" filter="url(#glow)">
+                                                            <path d="M0 0 C11 -4 21 -16 24 -30 C14 -27 4 -15 0 0 Z"/>
+                                                            <path d="M0 0 C11 -4 21 -16 24 -30 C14 -27 4 -15 0 0 Z" transform="rotate(120)"/>
+                                                            <path d="M0 0 C11 -4 21 -16 24 -30 C14 -27 4 -15 0 0 Z" transform="rotate(240)"/>
+                                                        </g>
+                                                    </g>
+                                                </g>
+                                                <circle cx="360" cy="250" r="5" fill="url(#hub)"/>
+                                            </g>
+
+                                            <g>
+                                                <path d="M420 235 H520 V180 H580" stroke="#072a4a" stroke-width="20" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".95"/>
+                                                <path d="M420 235 H520 V180 H580" stroke="url(#pipe)" stroke-width="15" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+                                                <path d="M420 235 H520 V180 H580" stroke="#9fefff" stroke-width="1.6" fill="none" opacity=".45"/>
+                                                <path class="pipe-flow" d="M420 235 H520 V180 H580"/>
+                                                <g stroke="#bfefff" stroke-width="2.6" opacity=".8">
+                                                    <path d="M514 228 V242 M514 173 V187 M574 173 V187"/>
+                                                </g>
+                                            </g>
+
+                                            <g id="devD" class="dev stopstate">
+                                                <rect x="580" y="92" width="220" height="208" fill="rgba(20,48,78,.95)" stroke="#4fd8ff" stroke-width="2.2" filter="url(#glow)"/>
+                                                <g fill="rgba(6,22,40,.9)" stroke="#5fd8ff" stroke-width="1.4">
+                                                    <circle cx="606" cy="118" r="9"/><circle cx="638" cy="118" r="9"/><circle cx="670" cy="118" r="9"/><circle cx="702" cy="118" r="9"/><circle cx="734" cy="118" r="9"/><circle cx="766" cy="118" r="9"/><circle cx="798" cy="118" r="9"/>
+                                                    <circle cx="606" cy="146" r="9"/><circle cx="638" cy="146" r="9"/><circle cx="670" cy="146" r="9"/><circle cx="702" cy="146" r="9"/><circle cx="734" cy="146" r="9"/><circle cx="766" cy="146" r="9"/><circle cx="798" cy="146" r="9"/>
+                                                    <circle cx="606" cy="174" r="9"/><circle cx="638" cy="174" r="9"/><circle cx="670" cy="174" r="9"/><circle cx="702" cy="174" r="9"/><circle cx="734" cy="174" r="9"/><circle cx="766" cy="174" r="9"/><circle cx="798" cy="174" r="9"/>
+                                                    <circle cx="606" cy="202" r="9"/><circle cx="638" cy="202" r="9"/><circle cx="670" cy="202" r="9"/><circle cx="702" cy="202" r="9"/><circle cx="734" cy="202" r="9"/><circle cx="766" cy="202" r="9"/><circle cx="798" cy="202" r="9"/>
+                                                    <circle cx="606" cy="230" r="9"/><circle cx="638" cy="230" r="9"/><circle cx="670" cy="230" r="9"/><circle cx="702" cy="230" r="9"/><circle cx="734" cy="230" r="9"/><circle cx="766" cy="230" r="9"/><circle cx="798" cy="230" r="9"/>
+                                                    <circle cx="606" cy="258" r="9"/><circle cx="638" cy="258" r="9"/><circle cx="670" cy="258" r="9"/><circle cx="702" cy="258" r="9"/><circle cx="734" cy="258" r="9"/><circle cx="766" cy="258" r="9"/><circle cx="798" cy="258" r="9"/>
+                                                </g>
+                                                <path d="M590 300 L610 322 L660 322 L680 300 Z" fill="rgba(14,36,60,.95)" stroke="#2f9ed8" stroke-width="1.6"/>
+                                                <path d="M680 300 L700 322 L750 322 L770 300 Z" fill="rgba(14,36,60,.95)" stroke="#2f9ed8" stroke-width="1.6"/>
+                                            </g>
+
+                                            <g transform="translate(760,250)">
+                                                <rect x="0" y="0" width="34" height="26" fill="#e8c33a" stroke="#7a5a10" stroke-width="1.2"/>
+                                                <text x="17" y="12" font-size="8" fill="#3a2a00" text-anchor="middle" font-weight="bold">有限空间</text>
+                                                <text x="17" y="22" font-size="7" fill="#3a2a00" text-anchor="middle">禁止入内</text>
+                                            </g>
+
+                                            <g font-size="12" fill="#7fb6da" letter-spacing="2" text-anchor="middle">
+                                                <text x="123" y="345">排气烟囱</text>
+                                                <text x="360" y="345" fill="#9fe4ff">风机箱</text>
+                                                <text x="690" y="345">滤筒除尘器</text>
+                                            </g>
+                                        </svg>
+                                    </div>
+
+                                    <!-- 报警胶囊 -->
+                                    <div class="alarm-bar">
+                                        <div class="alarm pink" id="al-dp">
+                                            <svg class="ico" viewBox="0 0 24 24" fill="none"><path d="M12 3 21.5 20H2.5L12 3Z" stroke="#ff6ea8" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 9v5M12 16.6v.6" stroke="#ff6ea8" stroke-width="2" stroke-linecap="round"/></svg>
+                                            <span class="t">压差报警</span><span class="s">未启用</span>
+                                        </div>
+                                        <div class="alarm amber" id="al-tp">
+                                            <svg class="ico" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.6" stroke="#ffc76a" stroke-width="1.6" opacity=".7"/><path d="M12 6.6v6M12 15.6v.6" stroke="#ffc76a" stroke-width="2" stroke-linecap="round"/></svg>
+                                            <span class="t">温度报警</span><span class="s">启用</span>
+                                        </div>
+                                        <div class="alarm ok" id="al-lv">
+                                            <svg class="ico" viewBox="0 0 24 24" fill="none"><path d="M4 8h16M4 12h16M4 16h10" stroke="#4be3a8" stroke-width="1.6" stroke-linecap="round"/><circle cx="18" cy="16" r="2.6" fill="#4be3a8"/></svg>
+                                            <span class="t">液位报警</span><span class="s">正常</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </section>
+                        </div>
+
+                        <!-- 右列 -->
+                        <div class="col">
+                            <section class="ex-panel ctrl-panel">
+                                <span class="corner tl"></span><span class="corner tr"></span>
+                                <span class="corner bl"></span><span class="corner br"></span>
+                                <div class="p-head">
+                                    <svg class="hicon" viewBox="0 0 24 24" fill="none">
+                                        <path d="M12 2.4 20.2 7v10L12 21.6 3.8 17V7L12 2.4Z" stroke="#35d2ff" stroke-width="1.6" fill="rgba(53,210,255,.10)"/>
+                                        <circle cx="12" cy="12" r="3.6" stroke="#7fe6ff" stroke-width="1.6"/>
+                                        <path d="M12 6.2v2M12 15.8v2M6.2 12h2M15.8 12h2" stroke="#7fe6ff" stroke-width="1.6" stroke-linecap="round"/>
+                                    </svg>
+                                    <h2>远程控制控制台</h2>
+                                </div>
+                                <div class="p-body">
+                                    <div class="ctrl-sub">
+                                        <svg viewBox="0 0 24 24" fill="none">
+                                            <path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0" stroke="#5fd8ff" stroke-width="1.8" stroke-linecap="round"/>
+                                            <rect x="14" y="5" width="4" height="4" rx="1" fill="#7fe6ff"/>
+                                            <rect x="6" y="10" width="4" height="4" rx="1" fill="#7fe6ff"/>
+                                            <rect x="16" y="15" width="4" height="4" rx="1" fill="#7fe6ff"/>
+                                        </svg>
+                                        <span>远程手动控制</span>
+                                    </div>
+
+                                    <div class="btn-grid">
+                                        <button class="hbtn teal" data-act="mode">远程模式</button>
+                                        <button class="hbtn blue" data-act="fanStart">风机启动</button>
+                                        <button class="hbtn cyan" data-act="fanStop">风机停止</button>
+                                        <button class="hbtn violet" data-act="pumpStop">水泵停止</button>
+                                        <button class="hbtn blue" data-act="pumpStart">水泵启动</button>
+                                        <button class="hbtn rose" data-act="fanRoomStart">排风扇启动</button>
+                                        <button class="hbtn cyan" data-act="fanRoomStop">排风扇停止</button>
+                                        <button class="hbtn violet" data-act="silence">故障消音</button>
+                                    </div>
+
+                                    <div class="divider"></div>
+
+                                    <div class="ctrl-sub">
+                                        <svg viewBox="0 0 24 24" fill="none">
+                                            <circle cx="12" cy="12" r="8.4" stroke="#5fd8ff" stroke-width="1.6"/>
+                                            <path d="M12 7.4v4.8l3.4 2" stroke="#7fe6ff" stroke-width="1.6" stroke-linecap="round"/>
+                                        </svg>
+                                        <span>一键控制</span>
+                                    </div>
+
+                                    <div class="btn-grid">
+                                        <button class="hbtn amber" data-act="oneStart">一键启动</button>
+                                        <button class="hbtn ghost" data-act="oneStop">一键停止</button>
+                                    </div>
+                                </div>
+                            </section>
+                        </div>
+                    </div>
+
+                    <!-- 底部 DW 表 -->
+                    <section class="ex-panel bottom">
+                        <span class="corner tl"></span><span class="corner tr"></span>
+                        <span class="corner bl"></span><span class="corner br"></span>
+                        <div class="p-head">
+                            <svg class="hicon" viewBox="0 0 24 24" fill="none">
+                                <path d="M12 2.4 20.2 7v10L12 21.6 3.8 17V7L12 2.4Z" stroke="#35d2ff" stroke-width="1.6" fill="rgba(53,210,255,.10)"/>
+                                <path d="M8 9h8M8 12h8M8 15h5" stroke="#7fe6ff" stroke-width="1.6" stroke-linecap="round"/>
+                            </svg>
+                            <h2>25 DW寄存器映射</h2>
+                        </div>
+                        <div class="p-body">
+                            <div class="dw-table" id="dwTable"></div>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- 确认弹窗 -->
+                <div class="mask" id="mask">
+                    <div class="modal">
+                        <div class="m-head">远程控制确认</div>
+                        <div class="m-body" id="mText">确认执行该远程控制命令？</div>
+                        <div class="m-foot">
+                            <button class="mbtn cancel" id="mCancel">取消</button>
+                            <button class="mbtn ok" id="mOk">确认下发</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <div class="toast-container" id="toastContainer"></div>
+
+    <script src="/js/dashboard.js?v=20260811a"></script>
+    <script src="/js/exhaust.js?v=20261110"></script>
+</body>
+</html>

@@ -1,0 +1,221 @@
+/* ============================================
+   Qiaoke Station Grid Styles
+   3 lines (A/B/C) x 10 columns grid display for sensor mask page
+   ============================================ */
+
+/* Stations Area - Grid container */
+.qiaoke-stations-area {
+    flex: 7;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 16px;
+    overflow: hidden;
+    position: relative;
+    background: rgba(17, 24, 39, 0.5);
+    border: 1px solid rgba(0, 212, 255, 0.12);
+    border-radius: var(--radius);
+}
+
+/* Line label row */
+.qiaoke-line-row {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+    flex: 1;
+    min-height: 0;
+}
+
+.qiaoke-line-label {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    flex-shrink: 0;
+    background: linear-gradient(135deg, rgba(0, 212, 255, 0.12) 0%, rgba(0, 212, 255, 0.04) 100%);
+    border: 1px solid rgba(0, 212, 255, 0.2);
+    border-radius: var(--radius-sm);
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--accent);
+    writing-mode: vertical-lr;
+    letter-spacing: 2px;
+}
+
+/* Station row grid - 10 columns */
+.qiaoke-stations-row {
+    display: grid;
+    grid-template-columns: repeat(10, 1fr);
+    gap: 8px;
+    flex: 1;
+    min-height: 0;
+}
+
+/* Station grid item */
+.qiaoke-station-item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 4px 4px;
+    background: rgba(26, 35, 50, 0.6);
+    border: 1px solid rgba(0, 212, 255, 0.1);
+    border-radius: var(--radius-sm);
+    transition: all var(--transition);
+    cursor: pointer;
+    text-align: center;
+    overflow: hidden;
+}
+
+.qiaoke-station-item:hover {
+    background: rgba(26, 35, 50, 0.8);
+    border-color: rgba(0, 212, 255, 0.25);
+    transform: translateY(-2px);
+}
+
+/* Scan line animation */
+.qiaoke-station-item::after {
+    content: '';
+    position: absolute;
+    left: 5%;
+    right: 5%;
+    height: 2px;
+    background: linear-gradient(90deg,
+        transparent 0%,
+        rgba(0, 212, 255, 0.5) 20%,
+        rgba(0, 212, 255, 0.7) 50%,
+        rgba(0, 212, 255, 0.5) 80%,
+        transparent 100%);
+    z-index: 1;
+    animation: qiaokeScanDown 3s linear infinite;
+    opacity: 0.5;
+    box-shadow: 0 0 8px rgba(0, 212, 255, 0.4);
+}
+
+.qiaoke-station-item.normal::after {
+    background: linear-gradient(90deg,
+        transparent 0%,
+        rgba(0, 230, 118, 0.5) 20%,
+        rgba(0, 230, 118, 0.7) 50%,
+        rgba(0, 230, 118, 0.5) 80%,
+        transparent 100%);
+    box-shadow: 0 0 8px rgba(0, 230, 118, 0.4);
+}
+
+.qiaoke-station-item.masked::after {
+    background: linear-gradient(90deg,
+        transparent 0%,
+        rgba(255, 82, 82, 0.5) 20%,
+        rgba(255, 82, 82, 0.7) 50%,
+        rgba(255, 82, 82, 0.5) 80%,
+        transparent 100%);
+    box-shadow: 0 0 8px rgba(255, 82, 82, 0.4);
+}
+
+.qiaoke-station-item.offline::after {
+    display: none;
+}
+
+@keyframes qiaokeScanDown {
+    0% { top: 20%; opacity: 0; }
+    10% { opacity: 0.4; }
+    90% { opacity: 0.4; }
+    100% { top: 75%; opacity: 0; }
+}
+
+/* Station number */
+.qiaoke-station-number {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+/* Station name */
+.qiaoke-station-name {
+    font-size: 0.6rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+
+/* Normal status */
+.qiaoke-station-item.normal {
+    border-color: rgba(0, 230, 118, 0.2);
+}
+
+.qiaoke-station-item.normal .qiaoke-station-number {
+    color: var(--success);
+}
+
+/* Masked status */
+.qiaoke-station-item.masked {
+    border-color: rgba(255, 82, 82, 0.3);
+    background: rgba(255, 82, 82, 0.1);
+}
+
+.qiaoke-station-item.masked .qiaoke-station-number {
+    color: var(--danger);
+}
+
+/* Offline status */
+.qiaoke-station-item.offline {
+    border-color: rgba(85, 102, 128, 0.2);
+    opacity: 0.5;
+}
+
+.qiaoke-station-item.offline .qiaoke-station-number {
+    color: var(--text-muted);
+}
+
+.qiaoke-station-item.offline .qiaoke-station-name {
+    color: var(--text-muted);
+}
+
+/* ============================================
+   Qiaoke Bottom Area
+   ============================================ */
+.qiaoke-bottom-area {
+    flex: 3;
+    min-height: 0;
+    display: flex;
+    gap: 12px;
+    padding: 0 8px 8px;
+    border-top: 1px solid rgba(0, 212, 255, 0.1);
+    margin-top: 6px;
+}
+
+/* Responsive */
+@media (max-width: 1400px) {
+    .qiaoke-stations-row {
+        grid-template-columns: repeat(5, 1fr);
+    }
+
+    .qiaoke-bottom-area {
+        flex-direction: column;
+    }
+}
+
+@media (max-width: 768px) {
+    .qiaoke-stations-row {
+        grid-template-columns: repeat(5, 1fr);
+        gap: 6px;
+    }
+
+    .qiaoke-station-number {
+        font-size: 0.85rem;
+    }
+
+    .qiaoke-station-name {
+        font-size: 0.5rem;
+    }
+
+    .qiaoke-line-label {
+        width: 24px;
+        font-size: 0.75rem;
+    }
+}

@@ -1,0 +1,379 @@
+/* ============================================
+   Hengliang Station Grid Styles
+   2 rows x 10 columns grid display for sensor mask page
+   ============================================ */
+
+/* Override line-content overflow to prevent scrolling */
+#line-content-hengliang.line-content.active {
+    overflow: hidden !important;
+}
+
+/* Stations Area - Grid container */
+.hengliang-stations-area {
+    flex: 7 1 0px;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 16px;
+    overflow: hidden;
+    position: relative;
+    background: rgba(17, 24, 39, 0.5);
+    border: 1px solid rgba(0, 212, 255, 0.12);
+    border-radius: var(--radius);
+}
+
+/* Station row grid - 10 columns */
+.stations-row-grid {
+    display: grid;
+    grid-template-columns: repeat(10, 1fr);
+    gap: 8px;
+    flex: 1 1 0px;
+    min-height: 0;
+}
+
+/* Station grid item */
+.station-grid-item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 4px 4px;
+    min-height: 0;
+    min-width: 0;
+    background: rgba(26, 35, 50, 0.6);
+    border: 1px solid rgba(0, 212, 255, 0.1);
+    border-radius: var(--radius-sm);
+    transition: all var(--transition);
+    cursor: pointer;
+    text-align: center;
+    overflow: hidden;
+}
+
+.station-grid-item:hover {
+    background: rgba(26, 35, 50, 0.8);
+    border-color: rgba(0, 212, 255, 0.25);
+    transform: translateY(-2px);
+}
+
+/* Scan line animation */
+.station-grid-item::after {
+    content: '';
+    position: absolute;
+    left: 5%;
+    right: 5%;
+    height: 2px;
+    background: linear-gradient(90deg, 
+        transparent 0%, 
+        rgba(0, 212, 255, 0.5) 20%, 
+        rgba(0, 212, 255, 0.7) 50%, 
+        rgba(0, 212, 255, 0.5) 80%, 
+        transparent 100%);
+    z-index: 1;
+    animation: scanDown 3s linear infinite;
+    opacity: 0.5;
+    box-shadow: 0 0 8px rgba(0, 212, 255, 0.4);
+}
+
+.station-grid-item.normal::after {
+    background: linear-gradient(90deg, 
+        transparent 0%, 
+        rgba(0, 230, 118, 0.5) 20%, 
+        rgba(0, 230, 118, 0.7) 50%, 
+        rgba(0, 230, 118, 0.5) 80%, 
+        transparent 100%);
+    box-shadow: 0 0 8px rgba(0, 230, 118, 0.4);
+}
+
+.station-grid-item.masked::after {
+    background: linear-gradient(90deg, 
+        transparent 0%, 
+        rgba(255, 82, 82, 0.5) 20%, 
+        rgba(255, 82, 82, 0.7) 50%, 
+        rgba(255, 82, 82, 0.5) 80%, 
+        transparent 100%);
+    box-shadow: 0 0 8px rgba(255, 82, 82, 0.4);
+}
+
+.station-grid-item.offline::after {
+    display: none;
+}
+
+@keyframes scanDown {
+    0% { top: 20%; opacity: 0; }
+    10% { opacity: 0.4; }
+    90% { opacity: 0.4; }
+    100% { top: 75%; opacity: 0; }
+}
+
+/* Station number */
+.station-grid-number {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+/* Station name */
+.station-grid-name {
+    font-size: 0.6rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+
+/* Normal status */
+.station-grid-item.normal {
+    border-color: rgba(0, 230, 118, 0.2);
+}
+
+.station-grid-item.normal .station-grid-number {
+    color: var(--success);
+}
+
+/* Masked status */
+.station-grid-item.masked {
+    border-color: rgba(255, 82, 82, 0.3);
+    background: rgba(255, 82, 82, 0.1);
+}
+
+.station-grid-item.masked .station-grid-number {
+    color: var(--danger);
+}
+
+/* Offline status */
+.station-grid-item.offline {
+    border-color: rgba(85, 102, 128, 0.2);
+    opacity: 0.5;
+}
+
+.station-grid-item.offline .station-grid-number {
+    color: var(--text-muted);
+}
+
+.station-grid-item.offline .station-grid-name {
+    color: var(--text-muted);
+}
+
+/* ============================================
+   Hengliang Bottom Area
+   ============================================ */
+.hengliang-bottom-area {
+    flex: 3 1 0px;
+    min-height: 0;
+    display: flex;
+    gap: 12px;
+    padding: 0 8px 8px;
+    border-top: 1px solid rgba(0, 212, 255, 0.1);
+    margin-top: 6px;
+}
+
+.bottom-chart-panel {
+    flex: 2;
+    background: linear-gradient(135deg, rgba(26, 35, 50, 0.8) 0%, rgba(17, 24, 39, 0.9) 100%);
+    border: 1px solid rgba(0, 212, 255, 0.15);
+    border-radius: var(--radius);
+    padding: 8px 12px;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    backdrop-filter: blur(8px);
+}
+
+.bottom-chart-panel .panel-header {
+    margin-bottom: 6px;
+    flex-shrink: 0;
+    padding-bottom: 4px;
+    border-bottom: 1px solid rgba(0, 212, 255, 0.1);
+}
+
+.bottom-chart-panel .panel-header h3 {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.bottom-chart-panel .panel-header h3::before {
+    content: '';
+    width: 3px;
+    height: 12px;
+    background: linear-gradient(180deg, var(--accent), transparent);
+    border-radius: 2px;
+}
+
+.bottom-chart-panel .chart-wrap {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+}
+
+.bottom-scroll-panel {
+    flex: 1;
+    background: linear-gradient(135deg, rgba(26, 35, 50, 0.8) 0%, rgba(17, 24, 39, 0.9) 100%);
+    border: 1px solid rgba(0, 212, 255, 0.15);
+    border-radius: var(--radius);
+    padding: 8px 12px;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    backdrop-filter: blur(8px);
+}
+
+.bottom-scroll-panel .panel-header {
+    margin-bottom: 6px;
+    flex-shrink: 0;
+    padding-bottom: 4px;
+    border-bottom: 1px solid rgba(255, 82, 82, 0.15);
+}
+
+.bottom-scroll-panel .panel-header h3 {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.bottom-scroll-panel .panel-header h3::before {
+    content: '';
+    width: 3px;
+    height: 12px;
+    background: linear-gradient(180deg, var(--danger), transparent);
+    border-radius: 2px;
+}
+
+.mask-scroll-list {
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+    min-height: 0;
+}
+
+.mask-scroll-inner {
+    animation: scrollUp 20s linear infinite;
+}
+
+.mask-scroll-inner:hover {
+    animation-play-state: paused;
+}
+
+@keyframes scrollUp {
+    0% { transform: translateY(0); }
+    100% { transform: translateY(-50%); }
+}
+
+.mask-scroll-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    margin-bottom: 6px;
+    background: rgba(255, 82, 82, 0.08);
+    border: 1px solid rgba(255, 82, 82, 0.2);
+    border-radius: var(--radius-sm);
+    transition: all var(--transition);
+}
+
+.mask-scroll-item:hover {
+    background: rgba(255, 82, 82, 0.15);
+    border-color: rgba(255, 82, 82, 0.4);
+}
+
+.mask-item-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: rgba(255, 82, 82, 0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.mask-item-icon svg {
+    width: 14px;
+    height: 14px;
+    color: var(--danger);
+}
+
+.mask-item-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.mask-item-station {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mask-item-time {
+    font-size: 0.7rem;
+    color: var(--text-secondary);
+}
+
+.mask-item-duration {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--danger);
+    flex-shrink: 0;
+    background: rgba(255, 82, 82, 0.1);
+    padding: 3px 8px;
+    border-radius: 10px;
+    white-space: nowrap;
+}
+
+.mask-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+
+.mask-empty svg {
+    width: 32px;
+    height: 32px;
+    margin-bottom: 6px;
+    opacity: 0.4;
+}
+
+/* Responsive */
+@media (max-width: 1400px) {
+    .stations-row-grid {
+        grid-template-columns: repeat(5, 1fr);
+    }
+    .hengliang-bottom-area {
+        flex-direction: column;
+    }
+    .bottom-scroll-panel {
+        width: 100%;
+        max-height: 160px;
+    }
+}
+
+@media (max-width: 768px) {
+    .stations-row-grid {
+        grid-template-columns: repeat(5, 1fr);
+        gap: 4px;
+    }
+    .station-grid-number {
+        font-size: 0.85rem;
+    }
+    .station-grid-name {
+        font-size: 0.5rem;
+    }
+}

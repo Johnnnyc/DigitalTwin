@@ -1,0 +1,7 @@
+from serial.serialwin32 import Serial
+from serial.serialutil import (
+    PARITY_NONE, PARITY_EVEN, PARITY_ODD,
+    PARITY_MARK, PARITY_SPACE,
+    STOPBITS_ONE, STOPBITS_ONE_POINT_FIVE, STOPBITS_TWO,
+    FIVEBITS, SIXBITS, SEVENBITS, EIGHTBITS,
+)
