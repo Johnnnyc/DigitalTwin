@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="/css/dashboard.css?v=20260723d">
     <link rel="stylesheet" href="/css/hengliang-2.5d.css?v=20260814g">
     <link rel="stylesheet" href="/css/qiaoke.css?v=20260811a">
-    <link rel="stylesheet" href="/css/exhaust.css?v=20261110b">
+    <link rel="stylesheet" href="/css/exhaust.css?v=20261214a">
     <script src="/js/three.min.js"></script>
     <script src="/js/GLTFLoader.js"></script>
     <script src="/js/OrbitControls.js"></script>
@@ -406,6 +406,15 @@
             <!-- Exhaust Gas Treatment Monitoring Page -->
             <section class="page" id="page-exhaust">
                 <div class="exhaust">
+                    <!-- 除尘设备切换：四台设备共用一条 TCP 通道，按站点编号切换显示 -->
+                    <div class="ex-station-bar">
+                        <span class="ex-station-label">除尘设备</span>
+                        <button class="st-btn on" data-station="1">桥壳A/B除尘</button>
+                        <button class="st-btn" data-station="2">桥壳C除尘</button>
+                        <button class="st-btn" data-station="3">横梁除尘</button>
+                        <button class="st-btn" data-station="4">排气除尘</button>
+                        <span class="ex-station-tip" id="st-tip">桥壳A/B除尘 · 通讯中断</span>
+                    </div>
                     <div class="ex-main">
                         <!-- 左列 -->
                         <div class="col">
@@ -451,6 +460,16 @@
                                         <span class="arrow"></span>
                                         <span class="lbl">故障计数</span>
                                         <span class="val" id="v-fault">0</span>
+                                    </div>
+                                    <div class="ov-row">
+                                        <span class="arrow"></span>
+                                        <span class="lbl">累计帧数</span>
+                                        <span class="val" id="v-frames">0</span>
+                                    </div>
+                                    <div class="ov-row">
+                                        <span class="arrow"></span>
+                                        <span class="lbl">更新时间</span>
+                                        <span class="val" id="v-updated">--:--:--</span>
                                     </div>
                                 </div>
                             </section>
@@ -526,12 +545,70 @@
                                     <h2>核心参数</h2>
                                 </div>
                                 <div class="p-body">
-                                    <div class="params">
-                                        <div class="param"><div class="k"><i></i>风机频率</div><div class="v" id="p-freq">33.8<u>Hz</u></div></div>
-                                        <div class="param"><div class="k"><i class="g"></i>设定频率</div><div class="v" id="p-set">35.0<u>Hz</u></div></div>
-                                        <div class="param"><div class="k"><i></i>电流</div><div class="v" id="p-amp">12.9<u>A</u></div></div>
-                                        <div class="param"><div class="k"><i class="v"></i>废气温度</div><div class="v" id="p-temp">64<u>℃</u></div></div>
-                                        <div class="param"><div class="k"><i class="a"></i>有功功率 Pa</div><div class="v" id="p-pow">5.1<u>kW</u></div></div>
+                                    <!-- 参数分组：全部 18 个 DW 点位按物理量归组展示 -->
+                                    <div class="metric-groups">
+                                        <!-- 组1 风机运行 -->
+                                        <div class="mgroup">
+                                            <div class="mgroup-h"><span class="dot c1"></span>风机运行</div>
+                                            <div class="mgrid cols3">
+                                                <div class="metric"><div class="k">运行频率</div><div class="v" id="p-freq">0.0<u>Hz</u></div></div>
+                                                <div class="metric"><div class="k">设定频率</div><div class="v g" id="p-set">0.0<u>Hz</u></div></div>
+                                                <div class="metric"><div class="k">远程设定</div><div class="v v2" id="p-remoteset">0.0<u>Hz</u></div></div>
+                                                <div class="metric"><div class="k">运行电流</div><div class="v a" id="p-amp">0.0<u>A</u></div></div>
+                                                <div class="metric"><div class="k">频率偏差</div><div class="v" id="p-dev">0.0<u>Hz</u></div></div>
+                                                <div class="metric"><div class="k">负载率</div><div class="v" id="p-load">0<u>%</u></div></div>
+                                            </div>
+                                        </div>
+
+                                        <!-- 组2 废气与报警 -->
+                                        <div class="mgroup">
+                                            <div class="mgroup-h"><span class="dot c2"></span>废气与报警</div>
+                                            <div class="mgrid cols3">
+                                                <div class="metric"><div class="k">废气温度</div><div class="v" id="p-temp">0<u>℃</u></div></div>
+                                                <div class="metric"><div class="k">温度高报警</div><div class="v amber" id="p-tempalarm">0<u>℃</u></div></div>
+                                                <div class="metric"><div class="k">温度余量</div><div class="v" id="p-tempmargin">0<u>℃</u></div></div>
+                                                <div class="metric"><div class="k">压差量程</div><div class="v" id="p-pressure">0<u>Pa</u></div></div>
+                                                <div class="metric"><div class="k">压差报警</div><div class="v" id="p-dpalarm">未启用</div></div>
+                                                <div class="metric"><div class="k">温度报警</div><div class="v" id="p-tpalarm">未启用</div></div>
+                                            </div>
+                                        </div>
+
+                                        <!-- 组3 电能计量：电能由设备直接上传，无需本地计算 -->
+                                        <div class="mgroup">
+                                            <div class="mgroup-h"><span class="dot c3"></span>电能计量</div>
+                                            <div class="mgrid energy-layout">
+                                                <div class="metric span2"><div class="k">累计电能</div><div class="v amber" id="p-energy">0.00<u>kWh</u></div></div>
+                                                <div class="metric"><div class="k">视在功率</div><div class="v" id="p-apparent">0.0<u>kVA</u></div></div>
+                                                <div class="metric"><div class="k">本次运行</div><div class="v v2" id="p-runtime">0<u>min</u></div></div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- 组4 三相电参：电压与电流并排 -->
+                                    <div class="mgroup wide">
+                                        <div class="mgroup-h"><span class="dot c4"></span>三相电压 / 电流</div>
+                                        <div class="phase-grid">
+                                            <div class="phase">
+                                                <div class="ph-name">A 相</div>
+                                                <div class="metric"><div class="k">电压</div><div class="v" id="p-va">0.0<u>V</u></div></div>
+                                                <div class="metric"><div class="k">电流</div><div class="v" id="p-ia">0.0<u>A</u></div></div>
+                                            </div>
+                                            <div class="phase">
+                                                <div class="ph-name">B 相</div>
+                                                <div class="metric"><div class="k">电压</div><div class="v" id="p-vb">0.0<u>V</u></div></div>
+                                                <div class="metric"><div class="k">电流</div><div class="v" id="p-ib">0.0<u>A</u></div></div>
+                                            </div>
+                                            <div class="phase">
+                                                <div class="ph-name">C 相</div>
+                                                <div class="metric"><div class="k">电压</div><div class="v" id="p-vc">0.0<u>V</u></div></div>
+                                                <div class="metric"><div class="k">电流</div><div class="v" id="p-ic">0.0<u>A</u></div></div>
+                                            </div>
+                                            <div class="phase sum">
+                                                <div class="ph-name">三相汇总</div>
+                                                <div class="metric"><div class="k">平均电压</div><div class="v" id="p-vavg">0.0<u>V</u></div></div>
+                                                <div class="metric"><div class="k">平均电流</div><div class="v" id="p-iavg">0.0<u>A</u></div></div>
+                                            </div>
+                                        </div>
                                     </div>
 
                                     <!-- 设备全息图 -->
@@ -591,8 +668,6 @@
                                                 <g stroke="#bfefff" stroke-width="3" opacity=".8">
                                                     <path d="M684 80 V104 M156 92 V112"/>
                                                 </g>
-                                                <circle cx="430" cy="46" r="11" fill="#c8453a" stroke="#ff9a8a" stroke-width="1.5" filter="url(#glow)"/>
-                                                <path d="M430 38 V54" stroke="#ffd0c0" stroke-width="2"/>
                                             </g>
 
                                             <g>
@@ -636,12 +711,12 @@
                                             <g id="devD" class="dev stopstate">
                                                 <rect x="580" y="92" width="220" height="208" fill="rgba(20,48,78,.95)" stroke="#4fd8ff" stroke-width="2.2" filter="url(#glow)"/>
                                                 <g fill="rgba(6,22,40,.9)" stroke="#5fd8ff" stroke-width="1.4">
-                                                    <circle cx="606" cy="118" r="9"/><circle cx="638" cy="118" r="9"/><circle cx="670" cy="118" r="9"/><circle cx="702" cy="118" r="9"/><circle cx="734" cy="118" r="9"/><circle cx="766" cy="118" r="9"/><circle cx="798" cy="118" r="9"/>
-                                                    <circle cx="606" cy="146" r="9"/><circle cx="638" cy="146" r="9"/><circle cx="670" cy="146" r="9"/><circle cx="702" cy="146" r="9"/><circle cx="734" cy="146" r="9"/><circle cx="766" cy="146" r="9"/><circle cx="798" cy="146" r="9"/>
-                                                    <circle cx="606" cy="174" r="9"/><circle cx="638" cy="174" r="9"/><circle cx="670" cy="174" r="9"/><circle cx="702" cy="174" r="9"/><circle cx="734" cy="174" r="9"/><circle cx="766" cy="174" r="9"/><circle cx="798" cy="174" r="9"/>
-                                                    <circle cx="606" cy="202" r="9"/><circle cx="638" cy="202" r="9"/><circle cx="670" cy="202" r="9"/><circle cx="702" cy="202" r="9"/><circle cx="734" cy="202" r="9"/><circle cx="766" cy="202" r="9"/><circle cx="798" cy="202" r="9"/>
-                                                    <circle cx="606" cy="230" r="9"/><circle cx="638" cy="230" r="9"/><circle cx="670" cy="230" r="9"/><circle cx="702" cy="230" r="9"/><circle cx="734" cy="230" r="9"/><circle cx="766" cy="230" r="9"/><circle cx="798" cy="230" r="9"/>
-                                                    <circle cx="606" cy="258" r="9"/><circle cx="638" cy="258" r="9"/><circle cx="670" cy="258" r="9"/><circle cx="702" cy="258" r="9"/><circle cx="734" cy="258" r="9"/><circle cx="766" cy="258" r="9"/><circle cx="798" cy="258" r="9"/>
+                                                    <circle cx="594" cy="118" r="9"/><circle cx="626" cy="118" r="9"/><circle cx="658" cy="118" r="9"/><circle cx="690" cy="118" r="9"/><circle cx="722" cy="118" r="9"/><circle cx="754" cy="118" r="9"/><circle cx="786" cy="118" r="9"/>
+                                                    <circle cx="594" cy="146" r="9"/><circle cx="626" cy="146" r="9"/><circle cx="658" cy="146" r="9"/><circle cx="690" cy="146" r="9"/><circle cx="722" cy="146" r="9"/><circle cx="754" cy="146" r="9"/><circle cx="786" cy="146" r="9"/>
+                                                    <circle cx="594" cy="174" r="9"/><circle cx="626" cy="174" r="9"/><circle cx="658" cy="174" r="9"/><circle cx="690" cy="174" r="9"/><circle cx="722" cy="174" r="9"/><circle cx="754" cy="174" r="9"/><circle cx="786" cy="174" r="9"/>
+                                                    <circle cx="594" cy="202" r="9"/><circle cx="626" cy="202" r="9"/><circle cx="658" cy="202" r="9"/><circle cx="690" cy="202" r="9"/><circle cx="722" cy="202" r="9"/><circle cx="754" cy="202" r="9"/><circle cx="786" cy="202" r="9"/>
+                                                    <circle cx="594" cy="230" r="9"/><circle cx="626" cy="230" r="9"/><circle cx="658" cy="230" r="9"/><circle cx="690" cy="230" r="9"/><circle cx="722" cy="230" r="9"/><circle cx="754" cy="230" r="9"/><circle cx="786" cy="230" r="9"/>
+                                                    <circle cx="594" cy="258" r="9"/><circle cx="626" cy="258" r="9"/><circle cx="658" cy="258" r="9"/><circle cx="690" cy="258" r="9"/><circle cx="722" cy="258" r="9"/><circle cx="754" cy="258" r="9"/><circle cx="786" cy="258" r="9"/>
                                                 </g>
                                                 <path d="M590 300 L610 322 L660 322 L680 300 Z" fill="rgba(14,36,60,.95)" stroke="#2f9ed8" stroke-width="1.6"/>
                                                 <path d="M680 300 L700 322 L750 322 L770 300 Z" fill="rgba(14,36,60,.95)" stroke="#2f9ed8" stroke-width="1.6"/>
@@ -658,22 +733,58 @@
                                                 <text x="360" y="345" fill="#9fe4ff">风机箱</text>
                                                 <text x="690" y="345">滤筒除尘器</text>
                                             </g>
+
+                                            <!-- 实时测点标注：引线端点即测点实际位置（进风管道 / 出风管道 / 滤筒箱体） -->
+                                            <g class="flow-tags" font-family="inherit">
+                                                <!-- 进口压力：进风侧水平管道（烟囱出口段） -->
+                                                <g>
+                                                    <circle cx="175" cy="185" r="3.2" fill="#5ee2ff"/>
+                                                    <path d="M175 182 V152" stroke="#3fb6e8" stroke-width="1" stroke-dasharray="3 4" opacity=".75"/>
+                                                    <text x="175" y="126" font-size="10.5" fill="#8fb6d6" text-anchor="middle" letter-spacing="1">进口压力</text>
+                                                    <text id="f-inpress" x="175" y="145" font-size="15" font-weight="700" fill="#5ee2ff" text-anchor="middle">0 Pa</text>
+                                                </g>
+
+                                                <!-- 压差值：进出口压力实时差值，标在风机箱上方（压差取压点） -->
+                                                <g>
+                                                    <circle cx="360" cy="206" r="3.2" fill="#a9ffe0"/>
+                                                    <path d="M360 202 V168" stroke="#5fe0b8" stroke-width="1" stroke-dasharray="3 4" opacity=".75"/>
+                                                    <text x="360" y="126" font-size="10.5" fill="#9fc4e4" text-anchor="middle" letter-spacing="1">压差值</text>
+                                                    <text id="f-dp" x="360" y="145" font-size="15" font-weight="700" fill="#a9ffe0" text-anchor="middle">0 Pa</text>
+                                                    <text x="360" y="160" font-size="9" fill="#7fa4c6" text-anchor="middle">出口 - 进口</text>
+                                                </g>
+
+                                                <!-- 出口压力：出风侧顶部回风管道 -->
+                                                <g>
+                                                    <circle cx="508" cy="52" r="3.2" fill="#5ee2ff"/>
+                                                    <path d="M508 58 V82" stroke="#3fb6e8" stroke-width="1" stroke-dasharray="3 4" opacity=".75"/>
+                                                    <text x="508" y="95" font-size="10.5" fill="#8fb6d6" text-anchor="middle" letter-spacing="1">出口压力</text>
+                                                    <text id="f-outpress" x="508" y="114" font-size="15" font-weight="700" fill="#5ee2ff" text-anchor="middle">0 Pa</text>
+                                                </g>
+
+                                                <!-- 箱体温度：滤筒除尘器箱体内部 -->
+                                                <g>
+                                                    <circle cx="686" cy="160" r="3.2" fill="#ffcb74"/>
+                                                    <path d="M690 160 H806" stroke="#e8a63a" stroke-width="1" stroke-dasharray="3 4" opacity=".75"/>
+                                                    <text x="834" y="150" font-size="10.5" fill="#8fb6d6" text-anchor="middle" letter-spacing="1">箱体温度</text>
+                                                    <text id="f-boxtemp" x="834" y="168" font-size="15" font-weight="700" fill="#ffcb74" text-anchor="middle">0 ℃</text>
+                                                </g>
+                                            </g>
                                         </svg>
                                     </div>
 
                                     <!-- 报警胶囊 -->
                                     <div class="alarm-bar">
-                                        <div class="alarm pink" id="al-dp">
-                                            <svg class="ico" viewBox="0 0 24 24" fill="none"><path d="M12 3 21.5 20H2.5L12 3Z" stroke="#ff6ea8" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 9v5M12 16.6v.6" stroke="#ff6ea8" stroke-width="2" stroke-linecap="round"/></svg>
+                                        <div class="alarm off" id="al-dp">
+                                            <svg class="ico" viewBox="0 0 24 24" fill="none"><path d="M12 3 21.5 20H2.5L12 3Z" stroke="#8fb6d6" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 9v5M12 16.6v.6" stroke="#8fb6d6" stroke-width="2" stroke-linecap="round"/></svg>
                                             <span class="t">压差报警</span><span class="s">未启用</span>
                                         </div>
-                                        <div class="alarm amber" id="al-tp">
-                                            <svg class="ico" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.6" stroke="#ffc76a" stroke-width="1.6" opacity=".7"/><path d="M12 6.6v6M12 15.6v.6" stroke="#ffc76a" stroke-width="2" stroke-linecap="round"/></svg>
-                                            <span class="t">温度报警</span><span class="s">启用</span>
+                                        <div class="alarm off" id="al-tp">
+                                            <svg class="ico" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.6" stroke="#8fb6d6" stroke-width="1.6" opacity=".7"/><path d="M12 6.6v6M12 15.6v.6" stroke="#8fb6d6" stroke-width="2" stroke-linecap="round"/></svg>
+                                            <span class="t">温度报警</span><span class="s">未启用</span>
                                         </div>
-                                        <div class="alarm ok" id="al-lv">
-                                            <svg class="ico" viewBox="0 0 24 24" fill="none"><path d="M4 8h16M4 12h16M4 16h10" stroke="#4be3a8" stroke-width="1.6" stroke-linecap="round"/><circle cx="18" cy="16" r="2.6" fill="#4be3a8"/></svg>
-                                            <span class="t">液位报警</span><span class="s">正常</span>
+                                        <div class="alarm off" id="al-lv">
+                                            <svg class="ico" viewBox="0 0 24 24" fill="none"><path d="M4 8h16M4 12h16M4 16h10" stroke="#8fb6d6" stroke-width="1.6" stroke-linecap="round"/><circle cx="18" cy="16" r="2.6" fill="#8fb6d6"/></svg>
+                                            <span class="t">液位报警</span><span class="s">未启用</span>
                                         </div>
                                     </div>
                                 </div>
@@ -729,6 +840,39 @@
                                         <button class="hbtn amber" data-act="oneStart">一键启动</button>
                                         <button class="hbtn ghost" data-act="oneStop">一键停止</button>
                                     </div>
+
+                                    <div class="divider"></div>
+
+                                    <!-- 电能消耗分析：过去24小时/日/月消耗柱状图 -->
+                                    <div class="ctrl-sub">
+                                        <svg viewBox="0 0 24 24" fill="none">
+                                            <path d="M4 19V5M4 19h16" stroke="#5fd8ff" stroke-width="1.8" stroke-linecap="round"/>
+                                            <rect x="7" y="12" width="3" height="7" rx="1" fill="#7fe6ff"/>
+                                            <rect x="12" y="8" width="3" height="11" rx="1" fill="#7fe6ff"/>
+                                            <rect x="17" y="10" width="3" height="9" rx="1" fill="#7fe6ff"/>
+                                        </svg>
+                                        <span>电能消耗分析</span>
+                                    </div>
+
+                                    <div class="energy-toolbar">
+                                        <div class="energy-tabs" id="energyTabs">
+                                            <button class="etab on" data-mode="hour">小时</button>
+                                            <button class="etab" data-mode="day">日</button>
+                                            <button class="etab" data-mode="month">月</button>
+                                        </div>
+                                        <input type="date" class="energy-date" id="energyDate">
+                                    </div>
+
+                                    <div class="energy-summary">
+                                        <div class="es-item">
+                                            <span class="es-label" id="energyTitle">过去24小时消耗</span>
+                                            <span class="es-value" id="energyTotal">0.00<em>kWh</em></span>
+                                        </div>
+                                    </div>
+
+                                    <div class="energy-chart-wrap">
+                                        <canvas id="energyChart"></canvas>
+                                    </div>
                                 </div>
                             </section>
                         </div>
@@ -743,7 +887,7 @@
                                 <path d="M12 2.4 20.2 7v10L12 21.6 3.8 17V7L12 2.4Z" stroke="#35d2ff" stroke-width="1.6" fill="rgba(53,210,255,.10)"/>
                                 <path d="M8 9h8M8 12h8M8 15h5" stroke="#7fe6ff" stroke-width="1.6" stroke-linecap="round"/>
                             </svg>
-                            <h2>25 DW寄存器映射</h2>
+                            <h2>18 DW寄存器映射</h2>
                         </div>
                         <div class="p-body">
                             <div class="dw-table" id="dwTable"></div>
@@ -768,7 +912,7 @@
 
     <div class="toast-container" id="toastContainer"></div>
 
-    <script src="/js/dashboard.js?v=20260811a"></script>
-    <script src="/js/exhaust.js?v=20261110"></script>
+    <script src="/js/dashboard.js?v=20261214b"></script>
+    <script src="/js/exhaust.js?v=20261214a"></script>
 </body>
 </html>

@@ -25,12 +25,18 @@ builder.Services.AddControllers();
 builder.Services.AddSignalR();
 
 // 配置SQLite数据库连接
+// 必须使用绝对路径：计划任务/服务启动时工作目录可能是 C:\Windows\System32，
+// 相对路径会导致数据库被建到系统目录并无限膨胀，最终阻塞启动流程
+var dbFilePath = Path.Combine(AppContext.BaseDirectory, "digitaltwin.db");
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlite("Data Source=digitaltwin.db"));
+    options.UseSqlite($"Data Source={dbFilePath}"));
 
 // 注册单例服务（全局唯一实例）
 builder.Services.AddSingleton<PlcCommunicationService>();  // PLC通信服务
 builder.Services.AddSingleton<SerialPortService>();        // COM3串口数据服务
+builder.Services.Configure<ExhaustTcpOptions>(
+    builder.Configuration.GetSection("ExhaustTcp"));          // 废气处理独立TCP通道配置
+builder.Services.AddSingleton<ExhaustTcpService>();        // 废气处理独立TCP数据服务
 builder.Services.AddSingleton<TablestoreService>();        // 阿里云Tablestore数据存储服务
 builder.Services.AddSingleton<OpcUaConfigService>(sp =>    // OPC UA配置服务
     new OpcUaConfigService(
@@ -41,7 +47,11 @@ builder.Services.AddScoped<AnalysisService>();             // 数据分析服务
 builder.Services.AddSingleton<DingTalkService>();         // 钉钉机器人消息推送服务
 builder.Services.Configure<SensorMaskNotificationOptions>(
     builder.Configuration.GetSection("SensorMaskNotification")); // 传感器屏蔽通知配置
+builder.Services.Configure<ExhaustArchiveOptions>(
+    builder.Configuration.GetSection("ExhaustArchive"));      // 除尘数据归档配置
+builder.Services.AddScoped<ExhaustEnergyService>();        // 除尘电能消耗统计服务（供页面柱状图）
 builder.Services.AddHostedService<DataCollectionService>(); // 后台数据采集服务（定时轮询）
+builder.Services.AddHostedService<ExhaustArchiveService>(); // 除尘数据归档服务（每5分钟写SQL Server）
 builder.Services.AddHostedService<SensorMaskNotificationService>(); // 传感器屏蔽定时通知服务（早8点/晚8点）
 
 // 配置CORS跨域策略，允许前端任意访问
@@ -63,7 +73,7 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     db.Database.EnsureCreated();  // 确保数据库表已创建
-    await SeedDataService.InitializeAsync(db);  // 初始化种子数据（设备、参数定义等）
+    await SeedDataService.InitializeAsync(db, app.Configuration);  // 初始化种子数据（设备、参数定义等）
     
     // 加载OPC UA配置数据
     var opcUaConfigService = scope.ServiceProvider.GetRequiredService<OpcUaConfigService>();
@@ -75,6 +85,27 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.UseDefaultFiles();
+
+// 构建时间戳注入：把首页里所有静态资源的 ?v= 版本参数替换为本次构建时间戳，
+// 每次构建后 URL 自动变化，浏览器必然重新拉取 js/css，无需手工改版本号
+app.Use(async (context, next) =>
+{
+    if (HttpMethods.IsGet(context.Request.Method) &&
+        context.Request.Path.Equals("/index.html", StringComparison.OrdinalIgnoreCase))
+    {
+        var indexPath = Path.Combine(app.Environment.WebRootPath, "index.html");
+        if (File.Exists(indexPath))
+        {
+            var html = await File.ReadAllTextAsync(indexPath);
+            html = System.Text.RegularExpressions.Regex.Replace(html, "\\?v=[^\"]*", "?v=" + BuildVersion.Stamp);
+            context.Response.ContentType = "text/html; charset=utf-8";
+            context.Response.Headers.CacheControl = "no-cache, no-store, must-revalidate";
+            await context.Response.WriteAsync(html);
+            return;
+        }
+    }
+    await next();
+});
 
 // 配置静态文件服务，添加 3D 模型文件 (.glb, .gltf) 的 MIME 类型支持
 // ASP.NET Core 默认不识别这些扩展名，会返回 404

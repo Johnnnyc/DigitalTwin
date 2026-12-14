@@ -19,6 +19,19 @@
     </Content>
   </ItemGroup>
 
+  <Target Name="GenerateBuildVersion" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <BuildStamp>$([System.DateTime]::Now.ToString("yyyyMMddHHmmss"))</BuildStamp>
+    </PropertyGroup>
+    <WriteLinesToFile
+      File="$(IntermediateOutputPath)BuildVersion.g.cs"
+      Lines="internal static class BuildVersion { internal const string Stamp = &quot;$(BuildStamp)&quot;%3B }"
+      Overwrite="true" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)BuildVersion.g.cs" />
+    </ItemGroup>
+  </Target>
+
   <ItemGroup>
     <PackageReference Include="HslCommunication" Version="7.0.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="9.0.0" />

@@ -118,7 +118,6 @@ public class SerialPortService : IDisposable
             }
         }
     }
-
     private static byte[] BuildModbusReadCommand(byte slaveId, ushort startAddress, ushort registerCount)
     {
         var command = new byte[8];
@@ -258,11 +257,11 @@ public class SerialPortService : IDisposable
                     }
 
                     // ==================== 未知帧头 ====================
-                    // 跳到下一个可能的帧头字节(0x00或0x01)，避免滑进数据区误判
+                    // 跳到下一个可能的帧头字节(0x00凸焊 / 0x01温湿度 / 0x02废气)，避免滑进数据区误判
                     int skipToHeader = 1;
                     for (int i = 1; i < _bufferPosition; i++)
                     {
-                        if (_receiveBuffer[i] == 0x00 || _receiveBuffer[i] == 0x01)
+                        if (_receiveBuffer[i] == 0x00 || _receiveBuffer[i] == 0x01 || _receiveBuffer[i] == 0x02)
                         {
                             skipToHeader = i;
                             break;
@@ -498,3 +497,4 @@ public class TemperatureHumidityData
         };
     }
 }
+

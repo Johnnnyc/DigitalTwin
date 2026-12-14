@@ -1662,6 +1662,7 @@ function update3DDevices() {
     const statusFilter = document.getElementById('deviceStatusFilter')?.value || '';
 
     let filteredDevices = state.devices.filter(d => {
+        if (d.type === '废气处理设备') return false;
         if (typeFilter && d.type !== typeFilter) return false;
         if (statusFilter && d.status !== statusFilter) return false;
         return true;

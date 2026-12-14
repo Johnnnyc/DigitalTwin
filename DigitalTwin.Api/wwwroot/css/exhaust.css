@@ -30,6 +30,43 @@
   min-height:0;
 }
 
+/* ============ 除尘设备切换条 ============ */
+.ex-station-bar{
+  display:flex;align-items:center;gap:10px;
+  margin-bottom:12px;padding:8px 14px;
+  border:1px solid var(--line);
+  border-radius:8px;
+  background:linear-gradient(180deg,rgba(11,30,60,.92),rgba(5,14,30,.9));
+  box-shadow:0 0 18px rgba(28,120,220,.14),inset 0 0 30px rgba(14,58,116,.16);
+}
+.ex-station-label{
+  font-size:14px;letter-spacing:1.6px;color:#8fb9dc;
+  padding-right:10px;margin-right:2px;
+  border-right:1px solid rgba(70,190,255,.22);
+}
+.st-btn{
+  height:34px;padding:0 18px;
+  font-family:inherit;font-size:14px;letter-spacing:1px;
+  border-radius:6px;cursor:pointer;transition:.2s;
+  border:1px solid rgba(120,200,255,.30);
+  background:linear-gradient(180deg,rgba(20,46,84,.9),rgba(10,26,52,.9));
+  color:#cfe6fb;
+}
+.st-btn:hover{transform:translateY(-1px);border-color:rgba(150,235,255,.7);box-shadow:0 6px 18px rgba(40,150,240,.32)}
+.st-btn.on{
+  border-color:rgba(180,240,255,.9);color:#fff;
+  background:linear-gradient(180deg,#14498c,#0d2f5e);
+  box-shadow:0 0 18px rgba(120,220,255,.5),inset 0 0 14px rgba(160,235,255,.2);
+}
+.st-btn.offline{border-color:rgba(255,110,168,.45);color:#ffb9d2}
+.st-btn.offline.on{background:linear-gradient(180deg,#8a2450,#54142f);box-shadow:0 0 18px rgba(255,110,168,.4)}
+.ex-station-tip{
+  margin-left:auto;font-size:13px;letter-spacing:.6px;color:#7ba3c8;
+  font-family:var(--fs-mono);
+}
+.ex-station-tip.ok{color:var(--green)}
+.ex-station-tip.err{color:var(--rose)}
+
 /* ============ 通用面板 ============ */
 .ex-panel{
   position:relative;
@@ -137,26 +174,94 @@
 
 /* ============ 核心参数 ============ */
 .core-panel{flex:1 1 auto;display:flex;flex-direction:column;min-height:0}
-.core-panel .p-body{flex:1;padding:18px 10px 8px;display:flex;flex-direction:column;min-height:0}
-.params{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:0 8px}
-.param{display:flex;flex-direction:column;align-items:center;gap:6px}
-.param .k{display:flex;align-items:center;gap:7px;font-size:13px;color:#9fbede;letter-spacing:.5px;white-space:nowrap}
-.param .k i{
-  width:13px;height:13px;border-radius:50%;display:block;flex:none;
-  background:radial-gradient(circle at 35% 30%,#bdf3ff,#1d90d8 70%);
-  box-shadow:0 0 9px rgba(53,210,255,.85);
+.core-panel .p-body{flex:1;padding:12px 10px 8px;display:flex;flex-direction:column;min-height:0;overflow:auto}
+
+/* 参数分组容器：三组并排，窄屏自动折行 */
+.metric-groups{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:8px;
+  padding:0 6px;
+  flex:none;
 }
-.param .k i.g{background:radial-gradient(circle at 35% 30%,#c6ffe9,#1aa877 70%);box-shadow:0 0 9px rgba(75,227,168,.8)}
-.param .k i.v{background:radial-gradient(circle at 35% 30%,#e2d0ff,#7a4bd8 70%);box-shadow:0 0 9px rgba(180,137,255,.8)}
-.param .k i.a{background:radial-gradient(circle at 35% 30%,#fff0cf,#d19a2e 70%);box-shadow:0 0 9px rgba(255,199,106,.8)}
-.param .v{
+.mgroup{
+  min-width:0;
+  padding:8px 9px 10px;
+  border-radius:8px;
+  border:1px solid rgba(70,190,255,.18);
+  background:linear-gradient(180deg,rgba(10,30,58,.62),rgba(5,16,34,.5));
+  box-shadow:inset 0 1px 0 rgba(130,225,255,.10);
+}
+.mgroup.wide{
+  grid-column:1 / -1;
+  margin:8px 6px 0;
+  padding:8px 9px 10px;
+}
+.mgroup-h{
+  display:flex;align-items:center;gap:7px;
+  font-size:12.5px;letter-spacing:1.2px;color:#a8cbe8;
+  padding-bottom:7px;margin-bottom:8px;
+  border-bottom:1px solid rgba(70,190,255,.14);
+}
+.mgroup-h .dot{
+  width:8px;height:8px;border-radius:50%;flex:none;
+}
+.mgroup-h .dot.c1{background:radial-gradient(circle at 35% 30%,#bdf3ff,#1d90d8 70%);box-shadow:0 0 8px rgba(53,210,255,.85)}
+.mgroup-h .dot.c2{background:radial-gradient(circle at 35% 30%,#ffe0a8,#d19a2e 70%);box-shadow:0 0 8px rgba(255,199,106,.85)}
+.mgroup-h .dot.c3{background:radial-gradient(circle at 35% 30%,#c6ffe9,#1aa877 70%);box-shadow:0 0 8px rgba(75,227,168,.85)}
+.mgroup-h .dot.c4{background:radial-gradient(circle at 35% 30%,#e2d0ff,#7a4bd8 70%);box-shadow:0 0 8px rgba(180,137,255,.85)}
+
+.mgrid{display:grid;gap:6px 4px}
+.mgrid.cols3{grid-template-columns:repeat(3,minmax(0,1fr))}
+
+/* 电能计量：累计电能独占第一行，视在功率与本次运行并排第二行 */
+.mgrid.energy-layout{grid-template-columns:repeat(2,minmax(0,1fr))}
+.mgrid.energy-layout .metric.span2{grid-column:1 / -1}
+.mgrid.energy-layout .metric.span2 .v{font-size:26px;letter-spacing:.6px}
+
+.metric{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
+.metric .k{
+  font-size:11.5px;color:#8fb0cd;letter-spacing:.4px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;
+}
+.metric .v{
   font-family:var(--fs-mono);
-  font-size:29px;font-weight:700;letter-spacing:.5px;
+  font-size:19px;font-weight:700;letter-spacing:.3px;
   color:#dff6ff;
-  text-shadow:0 0 16px rgba(80,215,255,.7),0 0 34px rgba(40,140,255,.35);
-  line-height:1;
+  text-shadow:0 0 12px rgba(80,215,255,.55),0 0 26px rgba(40,140,255,.25);
+  line-height:1.1;white-space:nowrap;
 }
-.param .v u{font-size:14px;font-weight:400;text-decoration:none;color:#8fb6d6;margin-left:5px;letter-spacing:.5px;text-shadow:none}
+.metric .v u{font-size:11px;font-weight:400;text-decoration:none;color:#7fa4c6;margin-left:3px;letter-spacing:.3px;text-shadow:none}
+.metric .v.g{color:#a9ffe0;text-shadow:0 0 12px rgba(75,227,168,.6)}
+.metric .v.v2{color:#dcc8ff;text-shadow:0 0 12px rgba(180,137,255,.6)}
+.metric .v.a{color:#ffdca0;text-shadow:0 0 12px rgba(255,199,106,.6)}
+.metric .v.amber{color:#ffcb74;text-shadow:0 0 12px rgba(255,190,90,.6)}
+.metric .v.ok{color:#4be3a8;text-shadow:0 0 12px rgba(75,227,168,.6)}
+.metric .v.err{color:#ff8fb8;text-shadow:0 0 12px rgba(255,110,168,.7)}
+
+/* 三相电压电流并排 */
+.phase-grid{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:8px;
+}
+.phase{
+  padding:7px 6px 8px;
+  border-radius:7px;
+  border:1px solid rgba(70,190,255,.16);
+  background:linear-gradient(180deg,rgba(14,38,70,.55),rgba(6,18,38,.45));
+  display:flex;flex-direction:column;gap:6px;
+}
+.phase.sum{
+  border-color:rgba(75,227,168,.28);
+  background:linear-gradient(180deg,rgba(12,44,52,.55),rgba(6,22,30,.45));
+}
+.phase .ph-name{
+  font-size:11.5px;letter-spacing:1px;color:#9fc4e4;
+  text-align:center;padding-bottom:4px;
+  border-bottom:1px dashed rgba(70,190,255,.18);
+}
+.phase.sum .ph-name{color:#a9ffe0;border-bottom-color:rgba(75,227,168,.25)}
 
 /* 设备流程大图 */
 .flow-wrap{
@@ -186,19 +291,26 @@
   background:linear-gradient(180deg,rgba(20,14,40,.85),rgba(10,8,24,.85));
   transition:.3s;
 }
-.alarm .ico{width:16px;height:16px;flex:none}
+.alarm .ico{width:16px;height:16px;flex:none;color:#8fb6d6}
+.alarm .ico [stroke]{stroke:currentColor}
+.alarm .ico [fill]:not([fill="none"]){fill:currentColor}
 .alarm .t{color:#d8e6f5;letter-spacing:.5px;white-space:nowrap}
 .alarm .s{font-weight:700;letter-spacing:.5px;white-space:nowrap}
 .alarm.pink{border-color:rgba(255,110,168,.55);box-shadow:0 0 16px rgba(255,110,168,.22),inset 0 0 18px rgba(255,110,168,.1)}
+.alarm.pink .ico{color:var(--rose)}
 .alarm.pink .s{color:var(--rose);text-shadow:0 0 10px rgba(255,110,168,.6)}
 .alarm.amber{border-color:rgba(255,199,106,.55);box-shadow:0 0 16px rgba(255,199,106,.22),inset 0 0 18px rgba(255,199,106,.1)}
+.alarm.amber .ico{color:var(--amber)}
 .alarm.amber .s{color:var(--amber);text-shadow:0 0 10px rgba(255,199,106,.6)}
 .alarm.ok{border-color:rgba(75,227,168,.55);box-shadow:0 0 16px rgba(75,227,168,.22),inset 0 0 18px rgba(75,227,168,.1)}
+.alarm.ok .ico{color:var(--green)}
 .alarm.ok .s{color:var(--green);text-shadow:0 0 10px rgba(75,227,168,.6)}
+.alarm.off{border-color:rgba(120,170,210,.35);box-shadow:inset 0 0 14px rgba(120,170,210,.06)}
+.alarm.off .s{color:#8fb6d6;text-shadow:none}
 
 /* ============ 右侧控制台 ============ */
 .ctrl-panel{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
-.ctrl-panel .p-body{padding:16px 16px 18px;flex:1}
+.ctrl-panel .p-body{padding:16px 16px 18px;flex:1;display:flex;flex-direction:column;min-height:0}
 .ctrl-sub{display:flex;align-items:center;gap:9px;padding:2px 2px 14px}
 .ctrl-sub svg{width:18px;height:18px;flex:none;filter:drop-shadow(0 0 5px rgba(53,210,255,.6))}
 .ctrl-sub span{font-size:15px;color:#cfe9ff;letter-spacing:1.5px}
@@ -237,11 +349,50 @@
 
 .divider{height:1px;margin:18px 0 14px;background:linear-gradient(90deg,transparent,rgba(70,190,255,.28),transparent)}
 
+/* ============ 电能消耗分析 ============ */
+.energy-toolbar{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.energy-tabs{display:flex;gap:6px;flex:1}
+.etab{
+  flex:1;height:30px;
+  font-size:13px;letter-spacing:1px;
+  border-radius:5px;
+  border:1px solid rgba(120,200,255,.26);
+  background:linear-gradient(180deg,rgba(16,38,70,.9),rgba(8,20,40,.9));
+  color:#9dbdda;cursor:pointer;transition:.2s;font-family:inherit;
+}
+.etab:hover{border-color:rgba(150,235,255,.6);color:#cfe9ff}
+.etab.on{
+  border-color:rgba(120,220,255,.85);color:#e8f6ff;
+  background:linear-gradient(180deg,rgba(20,80,140,.95),rgba(10,42,80,.95));
+  box-shadow:0 0 14px rgba(80,190,255,.4),inset 0 0 12px rgba(120,220,255,.18);
+}
+.energy-date{
+  height:30px;padding:0 8px;
+  font-size:12.5px;font-family:inherit;
+  border-radius:5px;
+  border:1px solid rgba(120,200,255,.26);
+  background:rgba(8,20,40,.9);color:#cfe6fb;
+  color-scheme:dark;
+  cursor:pointer;
+}
+.energy-date:focus{outline:none;border-color:rgba(150,235,255,.7);box-shadow:0 0 12px rgba(80,190,255,.3)}
+.energy-date::-webkit-calendar-picker-indicator{filter:invert(.75);cursor:pointer}
+
+.energy-summary{display:flex;margin-bottom:8px}
+.es-item{display:flex;align-items:baseline;gap:8px}
+.es-label{font-size:12.5px;color:#8fb6d6;letter-spacing:.5px}
+.es-value{font-size:19px;font-weight:700;color:#5ee2ff;font-family:var(--fs-mono);text-shadow:0 0 12px rgba(94,226,255,.45)}
+.es-value em{font-style:normal;font-size:11.5px;font-weight:400;color:#7fa4c6;margin-left:3px}
+
+.energy-chart-wrap{position:relative;flex:1 1 auto;min-height:150px}
+.energy-chart-wrap canvas{position:absolute;inset:0;width:100%!important;height:100%!important}
+
 /* ============ 底部 DW 表 ============ */
 .bottom{margin-top:14px}
 .bottom .p-body{padding:12px 14px 14px}
 .dw-table{display:grid;gap:6px}
 .dw-row{display:grid;grid-template-columns:repeat(10,1fr);gap:6px}
+.dw-row-8{grid-template-columns:repeat(8,1fr)}
 .dw-cell{
   display:flex;align-items:center;gap:8px;
   height:38px;padding:0 12px;
@@ -294,13 +445,23 @@
 /* ============ 响应式 ============ */
 @media (max-width:1440px){
   .ex-main{grid-template-columns:280px minmax(0,1fr) 300px}
-  .param .v{font-size:25px}
+  .metric .v{font-size:17px}
+  .metric .k{font-size:11px}
+  .mgrid.energy-layout .metric.span2 .v{font-size:22px}
 }
 @media (max-width:1180px){
   .ex-main{grid-template-columns:1fr;flex:0 0 auto}
   .dw-row{grid-template-columns:repeat(5,1fr)}
+  .dw-row-8{grid-template-columns:repeat(4,1fr)}
   .exhaust{flex:0 0 auto}
   .core-panel,.ctrl-panel,.room-panel{min-height:auto}
+  .metric-groups{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .phase-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:900px){
+  .metric-groups{grid-template-columns:1fr}
+  .mgrid.cols3{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .phase-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-height:820px){
   .flow-wrap{min-height:200px}
