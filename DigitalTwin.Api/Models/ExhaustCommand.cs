@@ -1,9 +1,9 @@
-namespace DigitalTwin.Api.Models;
+﻿namespace DigitalTwin.Api.Models;
 
 /// <summary>
 /// 废气处理设备远程控制命令码
 /// 与 PLC 侧约定一致：命令帧为 5 个 int 值 [99,99,99,命令码,站点号]，
-/// 每个 int 占 2 字节（大端，高字节在前），整帧共 10 字节
+/// 每个 int 占 2 字节（小端，低字节在前），整帧共 10 字节
 /// PLC 收到后按命令码置位/复位对应状态位
 /// </summary>
 public static class ExhaustCommandCode
@@ -40,7 +40,7 @@ public static class ExhaustCommandCode
 /// 远程控制命令帧构造器
 /// 帧格式：[99,99,99,命令码,站点号]，按 PLC 侧 int 数组解析，共 5 个 int / 10 字节
 /// 说明：PLC 侧把收到的字节按 2 字节一个 int 解析，因此每个值必须写成
-/// 2 字节大端整数，否则 PLC 会把相邻两个值拼成一个 2 万多的数
+/// 2 字节小端整数（低字节在前），否则 PLC 会把数值放大 256 倍
 /// </summary>
 public static class ExhaustCommandFrame
 {
@@ -53,11 +53,11 @@ public static class ExhaustCommandFrame
     {
         return new[]
         {
-            (byte)0x00, ExhaustCommandCode.HeaderValue,
-            (byte)0x00, ExhaustCommandCode.HeaderValue,
-            (byte)0x00, ExhaustCommandCode.HeaderValue,
-            (byte)0x00, commandCode,
-            (byte)0x00, stationId
+            ExhaustCommandCode.HeaderValue, (byte)0x00,
+            ExhaustCommandCode.HeaderValue, (byte)0x00,
+            ExhaustCommandCode.HeaderValue, (byte)0x00,
+            commandCode, (byte)0x00,
+            stationId, (byte)0x00
         };
     }
 
@@ -67,12 +67,12 @@ public static class ExhaustCommandFrame
     /// <summary>命令帧转为十六进制字符串，便于日志排查</summary>
     public static string ToHex(byte[] frame) => string.Join(" ", frame.Select(b => b.ToString("X2")));
 
-    /// <summary>命令帧按 2 字节大端还原为 int 数组，用于日志与自检</summary>
+    /// <summary>命令帧按 2 字节小端还原为 int 数组，用于日志与自检</summary>
     public static int[] ToIntValues(byte[] frame)
     {
         var values = new int[frame.Length / 2];
         for (var i = 0; i < values.Length; i++)
-            values[i] = (frame[i * 2] << 8) | frame[i * 2 + 1];
+            values[i] = frame[i * 2] | (frame[i * 2 + 1] << 8);
         return values;
     }
 }
