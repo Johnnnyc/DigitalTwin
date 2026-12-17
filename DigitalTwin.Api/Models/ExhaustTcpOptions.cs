@@ -33,6 +33,13 @@ public class ExhaustTcpOptions
     /// <summary>连接超时（毫秒）</summary>
     public int ConnectTimeoutMs { get; set; } = 3000;
 
+    /// <summary>
+    /// 控制命令最小下发间隔（秒）
+    /// PLC 每 8 秒才读取一次接收区，间隔内无论点击多少次都只下发一帧，
+    /// 避免多帧堆在缓冲区被一次性读走导致解析窗口错位
+    /// </summary>
+    public int CommandIntervalSeconds { get; set; } = 8;
+
     /// <summary>单次读取超时（毫秒）</summary>
     public int ReceiveTimeoutMs { get; set; } = 3000;
 

@@ -39,6 +39,13 @@ public class ExhaustArchiveOptions
     /// </summary>
     public double RunCurrentThreshold { get; set; } = 50;
 
+    /// <summary>
+    /// 每小时耗电上限（kWh）：电能统计时单个小时桶超过该值视为异常读数并过滤，
+    /// 日/月模式按桶时长等比放大（日桶=该值×24，月桶=该值×当月小时数）。
+    /// 现场风机满负荷约 100kWh/h，取 500 作为宽松上限
+    /// </summary>
+    public double MaxHourlyEnergyKwh { get; set; } = 500;
+
     /// <summary>连接超时（秒）</summary>
     public int ConnectTimeoutSeconds { get; set; } = 15;
 }

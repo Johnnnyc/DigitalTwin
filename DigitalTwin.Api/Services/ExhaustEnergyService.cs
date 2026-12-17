@@ -58,14 +58,14 @@ public class ExhaustEnergyService
     public async Task<EnergySeries> GetSeriesAsync(int stationId, string mode, DateTime date, CancellationToken ct = default)
     {
         var stationName = ExhaustStations.GetName(stationId) + "除尘";
-        var (start, end, labels, bucketOf, title) = BuildWindow(mode, date);
+        var (start, end, labels, bucketStarts, title) = BuildWindow(mode, date);
         var buckets = new double[labels.Length];
 
         var rows = await LoadSamplesAsync(stationName, start, end, ct);
 
         if (rows.Count == 0)
         {
-            _logger.LogInformation("站点 {Station} 在 {Start} ~ {End} 无归档数据", stationName, start, end);
+            _logger.LogInformation("站点 {Station} 在 {Start} ~ {End} 无有效归档数据", stationName, start, end);
             return new EnergySeries
             {
                 Labels = labels,
@@ -77,19 +77,44 @@ public class ExhaustEnergyService
             };
         }
 
-        // 第一条样本仅作基准，从第二条开始算差值并归入对应时段
+        // 第一条样本仅作基准，从第二条开始算差值
         for (var i = 1; i < rows.Count; i++)
         {
-            var diff = rows[i].Energy - rows[i - 1].Energy;
-            if (diff < 0) diff = 0;
+            var prev = rows[i - 1];
+            var cur = rows[i];
 
-            var idx = bucketOf(rows[i].Time);
-            if (idx >= 0 && idx < buckets.Length)
-                buckets[idx] += diff;
+            var diff = cur.Energy - prev.Energy;
+            // 差值为负说明电表清零或回绕，跳过本段并以当前值为新基准
+            if (diff <= 0) continue;
+
+            // 按平均功率分摊到各时段：正常 5 分钟间隔时全部落在同一小时，
+            // 断流数小时后再恢复时按小时均摊，不会把整段差额堆在恢复的那一个小时
+            if (!Distribute(diff, prev.Time, cur.Time, bucketStarts, end, buckets, out var rate))
+            {
+                _logger.LogWarning("站点 {Station} {Start}~{End} 电能增量 {Diff} kWh 折合 {Rate} kWh/h 超出上限 {Limit} kWh/h，已忽略该段",
+                    stationName, prev.Time, cur.Time, Math.Round(diff, 2), Math.Round(rate, 2),
+                    Math.Round(_options.MaxHourlyEnergyKwh, 2));
+            }
         }
 
+        // 兜底过滤：单个小时桶的消耗超过上限（日/月桶按桶时长等比放大）视为异常读数，
+        // 说明该时段内存在多次跳变或清零干扰，直接置 0，避免图表出现天文数字
+        var hourlyLimit = Math.Max(1, _options.MaxHourlyEnergyKwh);
         for (var i = 0; i < buckets.Length; i++)
+        {
+            var bucketHours = Math.Max(1,
+                ((i + 1 < bucketStarts.Length ? bucketStarts[i + 1] : end) - bucketStarts[i]).TotalHours);
+            var limit = hourlyLimit * bucketHours;
+
+            if (buckets[i] > limit)
+            {
+                _logger.LogWarning("站点 {Station} {Mode} 时段 {Label} 消耗 {Value} kWh 超出上限 {Limit} kWh，已过滤",
+                    stationName, mode, labels[i], Math.Round(buckets[i], 2), Math.Round(limit, 2));
+                buckets[i] = 0;
+            }
+
             buckets[i] = Math.Round(buckets[i], 2);
+        }
 
         return new EnergySeries
         {
@@ -103,9 +128,50 @@ public class ExhaustEnergyService
     }
 
     /// <summary>
-    /// 构造统计窗口：起止时间、横轴标签、时间→桶索引映射、窗口描述
+    /// 把一段电能增量按时间重叠比例分摊到各时段桶。
+    /// 先由 差值/跨度 得到平均功率（kWh/h），再用它与每个桶的重叠时长相乘：
+    ///   - 正常 5 分钟间隔：差值全部落在同一桶内；
+    ///   - 断流数小时后又恢复：差值按各小时的重叠时长自然均摊，不会整段堆在恢复的那一小时；
+    ///   - 基准样本早于窗口起点时：只有落在窗口内的时间片才计入，窗口外部分自动排除。
+    /// 若平均功率超过每小时上限，说明该段是读数跳变/干扰而非真实累计，返回 false 让调用方丢弃本段。
     /// </summary>
-    private static (DateTime Start, DateTime End, string[] Labels, Func<DateTime, int> BucketOf, string Title) BuildWindow(string mode, DateTime date)
+    private bool Distribute(
+        double diff,
+        DateTime spanStart,
+        DateTime spanEnd,
+        DateTime[] bucketStarts,
+        DateTime windowEnd,
+        double[] buckets,
+        out double hourlyRate)
+    {
+        hourlyRate = 0;
+
+        var spanHours = (spanEnd - spanStart).TotalHours;
+        if (spanHours <= 0) return false;
+
+        hourlyRate = diff / spanHours;
+        if (hourlyRate > Math.Max(1, _options.MaxHourlyEnergyKwh)) return false;
+
+        for (var i = 0; i < bucketStarts.Length; i++)
+        {
+            var bucketStart = bucketStarts[i];
+            var bucketEnd = i + 1 < bucketStarts.Length ? bucketStarts[i + 1] : windowEnd;
+
+            var overlapStart = spanStart > bucketStart ? spanStart : bucketStart;
+            var overlapEnd = spanEnd < bucketEnd ? spanEnd : bucketEnd;
+            if (overlapEnd <= overlapStart) continue;
+
+            buckets[i] += hourlyRate * (overlapEnd - overlapStart).TotalHours;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// 构造统计窗口：起止时间、横轴标签、各桶起始时间、窗口描述
+    /// 桶起始时间用于把断流后恢复的累计电能增量按时间比例分摊到各时段
+    /// </summary>
+    private static (DateTime Start, DateTime End, string[] Labels, DateTime[] BucketStarts, string Title) BuildWindow(string mode, DateTime date)
     {
         switch (mode)
         {
@@ -115,14 +181,16 @@ public class ExhaustEnergyService
                 var end = start.AddMonths(1);
                 var days = DateTime.DaysInMonth(date.Year, date.Month);
                 var labels = Enumerable.Range(1, days).Select(d => $"{d}日").ToArray();
-                return (start, end, labels, t => t.Day - 1, $"{date.Year}年{date.Month}月 日消耗");
+                var bucketStarts = Enumerable.Range(0, days).Select(i => start.AddDays(i)).ToArray();
+                return (start, end, labels, bucketStarts, $"{date.Year}年{date.Month}月 日消耗");
             }
             case "month":
             {
                 var start = new DateTime(date.Year, 1, 1);
                 var end = start.AddYears(1);
                 var labels = Enumerable.Range(1, 12).Select(m => $"{m}月").ToArray();
-                return (start, end, labels, t => t.Month - 1, $"{date.Year}年 月消耗");
+                var bucketStarts = Enumerable.Range(0, 12).Select(i => start.AddMonths(i)).ToArray();
+                return (start, end, labels, bucketStarts, $"{date.Year}年 月消耗");
             }
             default:
             {
@@ -134,24 +202,27 @@ public class ExhaustEnergyService
                 {
                     var end = new DateTime(now.Year, now.Month, now.Day, now.Hour, 0, 0).AddHours(1);
                     var start = end.AddHours(-24);
-                    var labels = Enumerable.Range(0, 24)
-                        .Select(i => start.AddHours(i))
-                        .Select(t => $"{t.Hour:00}:00")
-                        .ToArray();
-                    return (start, end, labels, t => (int)(t - start).TotalHours, "过去24小时消耗");
+                    var bucketStarts = Enumerable.Range(0, 24).Select(i => start.AddHours(i)).ToArray();
+                    var labels = bucketStarts.Select(t => $"{t.Hour:00}:00").ToArray();
+                    return (start, end, labels, bucketStarts, "过去24小时消耗");
                 }
 
                 var dayStart = date.Date;
                 var dayEnd = dayStart.AddDays(1);
+                var dayBucketStarts = Enumerable.Range(0, 24).Select(h => dayStart.AddHours(h)).ToArray();
                 var dayLabels = Enumerable.Range(0, 24).Select(h => $"{h:00}:00").ToArray();
-                return (dayStart, dayEnd, dayLabels, t => t.Hour, $"{dayStart:yyyy-MM-dd} 小时消耗");
+                return (dayStart, dayEnd, dayLabels, dayBucketStarts, $"{dayStart:yyyy-MM-dd} 小时消耗");
             }
         }
     }
 
     /// <summary>
-    /// 读取窗口内的电能样本，并在窗口起点之前补一条基准样本，
-    /// 这样窗口首段也能算出真实差值
+    /// 读取窗口内的有效电能样本，并在窗口起点之前补一条基准样本，
+    /// 这样窗口首段也能算出真实差值。
+    /// 只取「累计电能」大于 0 的样本：设备掉电、电表清零或通讯干扰时会上传 0，
+    /// 这类读数不是真实工况，参与差值计算会造出天文数字的消耗量。
+    /// 断流期间（没收到数据）不写库，因此不会产生 0 样本，
+    /// 断流前后的两条有效样本之间的差额由 Distribute 按时间均摊到各时段。
     /// </summary>
     private async Task<List<(DateTime Time, double Energy)>> LoadSamplesAsync(string stationName, DateTime start, DateTime end, CancellationToken ct)
     {
@@ -164,7 +235,7 @@ public class ExhaustEnergyService
         {
             baseline.CommandText =
                 $"SELECT TOP 1 [时间], [累计电能] FROM [{_options.TableName}] " +
-                "WHERE [站点名称] = ? AND [时间] < ? ORDER BY [时间] DESC";
+                "WHERE [站点名称] = ? AND [时间] < ? AND [累计电能] > 0 ORDER BY [时间] DESC";
             baseline.Parameters.AddWithValue("站点名称", stationName);
             baseline.Parameters.AddWithValue("时间", start);
 
@@ -177,14 +248,21 @@ public class ExhaustEnergyService
         {
             query.CommandText =
                 $"SELECT [时间], [累计电能] FROM [{_options.TableName}] " +
-                "WHERE [站点名称] = ? AND [时间] >= ? AND [时间] < ? ORDER BY [时间]";
+                "WHERE [站点名称] = ? AND [时间] >= ? AND [时间] < ? AND [累计电能] > 0 ORDER BY [时间]";
             query.Parameters.AddWithValue("站点名称", stationName);
             query.Parameters.AddWithValue("时间", start);
             query.Parameters.AddWithValue("时间", end);
 
             using var reader = await query.ExecuteReaderAsync(ct);
             while (await reader.ReadAsync(ct))
-                rows.Add((Convert.ToDateTime(reader[0]), Convert.ToDouble(reader[1])));
+            {
+                if (reader[1] == DBNull.Value) continue;
+
+                var energy = Convert.ToDouble(reader[1]);
+                if (energy <= 0) continue;
+
+                rows.Add((Convert.ToDateTime(reader[0]), energy));
+            }
         }
 
         return rows;

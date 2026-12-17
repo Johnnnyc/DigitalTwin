@@ -338,6 +338,12 @@
 .hbtn:hover{transform:translateY(-1px);border-color:rgba(150,235,255,.7);box-shadow:0 6px 20px rgba(40,150,240,.35)}
 .hbtn:active{transform:translateY(0) scale(.985)}
 .hbtn.on{box-shadow:0 0 20px rgba(120,220,255,.55),inset 0 0 16px rgba(160,235,255,.22);border-color:rgba(180,240,255,.9);color:#fff}
+.hbtn.disabled{
+  cursor:not-allowed;opacity:.42;
+  filter:grayscale(.65);
+  box-shadow:none;
+}
+.hbtn.disabled:hover{transform:none;border-color:rgba(120,200,255,.30);box-shadow:none}
 
 .hbtn.teal{background:linear-gradient(180deg,#0f6f5e,#0b4a3f);border-color:rgba(64,220,178,.45);color:#adffe6}
 .hbtn.blue{background:linear-gradient(180deg,#14498c,#0d2f5e);border-color:rgba(90,170,255,.5);color:#bfe4ff}
@@ -406,6 +412,69 @@
 .dw-cell.chg{border-color:rgba(75,227,168,.65);box-shadow:0 0 14px rgba(75,227,168,.28);background:linear-gradient(180deg,rgba(10,42,40,.85),rgba(5,24,24,.85))}
 .dw-cell.chg .x{color:var(--green);text-shadow:0 0 10px rgba(75,227,168,.55)}
 .dw-cell.empty{border-style:dashed;border-color:rgba(70,190,255,.08);background:transparent}
+
+/* ============ 设备状态面板 ============ */
+.st-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
+.st-item{
+  display:flex;align-items:center;gap:8px;
+  height:30px;padding:0 10px;border-radius:6px;
+  font-size:13px;letter-spacing:.5px;
+  border:1px solid rgba(120,170,210,.22);
+  background:linear-gradient(180deg,rgba(10,28,52,.85),rgba(6,16,32,.85));
+  color:#9fbed6;
+  transition:.25s;
+}
+.st-item i{
+  width:8px;height:8px;flex:none;border-radius:50%;
+  background:#5a7a92;box-shadow:none;transition:.25s;
+}
+.st-item span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-item.on{
+  border-color:rgba(75,227,168,.55);
+  background:linear-gradient(180deg,rgba(8,42,38,.9),rgba(4,24,22,.9));
+  color:#b6ffe9;
+  box-shadow:0 0 14px rgba(75,227,168,.18),inset 0 0 12px rgba(75,227,168,.1);
+}
+.st-item.on i{background:var(--green);box-shadow:0 0 10px rgba(75,227,168,.9)}
+.st-item.alarm{
+  border-color:rgba(255,110,168,.6);
+  background:linear-gradient(180deg,rgba(58,10,28,.9),rgba(28,4,14,.9));
+  color:#ffc4db;
+  box-shadow:0 0 14px rgba(255,110,168,.2),inset 0 0 12px rgba(255,110,168,.1);
+}
+.st-item.alarm i{background:var(--rose);box-shadow:0 0 10px rgba(255,110,168,.9)}
+.st-item.warn{
+  border-color:rgba(255,199,106,.55);
+  background:linear-gradient(180deg,rgba(42,30,8,.9),rgba(24,16,4,.9));
+  color:#ffcb74;
+}
+.st-item.warn i{background:var(--amber);box-shadow:0 0 10px rgba(255,199,106,.9)}
+
+/* ============ 一键控制 ============ */
+.one-grid{grid-template-columns:1fr 1fr}
+.one-grid [data-act="reset"]{grid-column:1 / -1}
+.lock-hint{
+  margin-left:auto;font-size:11.5px;letter-spacing:.5px;
+  padding:2px 8px;border-radius:9px;
+  border:1px solid rgba(255,199,106,.5);color:#ffcb74;
+  background:rgba(40,28,8,.6);
+}
+.lock-hint.ok{border-color:rgba(75,227,168,.5);color:#9bffdc;background:rgba(8,38,32,.6)}
+.lock-hint.off{border-color:rgba(255,110,168,.5);color:#ff9ec0;background:rgba(42,8,20,.6)}
+.pwd-tip{
+  margin-top:9px;font-size:12px;letter-spacing:.4px;
+  color:#7fa3c0;line-height:1.6;
+}
+.pwd-line{font-size:14px;color:#cfe4f6;margin-bottom:10px}
+.pwd-input{
+  width:100%;height:38px;padding:0 12px;box-sizing:border-box;
+  border-radius:6px;border:1px solid rgba(120,190,255,.35);
+  background:rgba(4,14,30,.9);color:#e8f6ff;
+  font-size:15px;letter-spacing:2px;font-family:inherit;
+  outline:none;transition:.2s;
+}
+.pwd-input:focus{border-color:rgba(150,235,255,.75);box-shadow:0 0 14px rgba(60,180,255,.28)}
+.pwd-msg{min-height:20px;margin-top:8px;font-size:12.5px;color:#ff9ec0;line-height:1.6}
 
 /* ============ 确认弹窗 ============ */
 .mask{

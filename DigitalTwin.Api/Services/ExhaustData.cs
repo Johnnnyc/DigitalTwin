@@ -1,9 +1,11 @@
 namespace DigitalTwin.Api.Services;
 
 /// <summary>
-/// 废气处理设备数据/// 由 37 个保持寄存器解析而来：前 36 个（72 字节 = 18 DW）为点位数据，
+/// 废气处理设备数据
+/// 由 37 个保持寄存器解析而来：前 36 个（72 字节 = 18 DW）为点位数据，
 /// 第 37 个为站点编号（1~4，分别对应桥壳A/B、桥壳C、横梁、排气）。
-/// 点位约定：Bool 连续排布在 0.0~2.0，Real 从 4.0 起每 4 字节一个，最后一个 Real 位于 68.0。
+/// 点位约定：Bool 集中在 2.0~3.2（报警复位、系统运行、急停、蜂鸣器等状态位），
+/// Real 从 4.0 起每 4 字节一个，最后一个 Real 位于 68.0。
 /// 该模型被独立 Modbus TCP 通道与 Modbus RTU 串口通道共用，
 /// 保证无论数据来源如何，上层业务与前端看到的数据结构完全一致。
 /// </summary>
@@ -21,74 +23,46 @@ public class ExhaustData
     /// <summary>站点名称，由站点编号映射而来，便于日志与页面显示</summary>
     public string StationName => ExhaustStations.GetName(StationId);
 
-    /// <summary>是否远程模式（0.0，true=远程，false=就地）</summary>
-    public bool IsRemoteMode { get; set; }
+    /// <summary>蜂鸣器（2.0，true=报警蜂鸣中）</summary>
+    public bool Buzzer { get; set; }
 
-    /// <summary>是否自动模式（0.1，true=自动，false=手动）</summary>
-    public bool IsAutoMode { get; set; }
+    /// <summary>报警复位（2.1，PLC 侧复位按钮位）</summary>
+    public bool AlarmReset { get; set; }
 
-    /// <summary>就地·风机运行（0.2）</summary>
-    public bool FanRunningLocal { get; set; }
+    /// <summary>喷粉启停（2.2）</summary>
+    public bool PowderRunning { get; set; }
 
-    /// <summary>就地·风机停止（0.3）</summary>
-    public bool FanStoppedLocal { get; set; }
+    /// <summary>急停（2.3，true=急停按下）</summary>
+    public bool EmergencyStop { get; set; }
 
-    /// <summary>就地·水泵运行（0.4）</summary>
-    public bool PumpRunningLocal { get; set; }
+    /// <summary>系统运行（2.4，一键启停的核心状态位）</summary>
+    public bool SystemRunning { get; set; }
 
-    /// <summary>就地·水泵停止（0.5）</summary>
-    public bool PumpStoppedLocal { get; set; }
+    /// <summary>
+    /// 手自动原始位（2.5）：true=手动，false=自动（现场约定：该位为 0 时是自动模式）
+    /// 保留原始位便于判断状态字是否上传，展示语义请用 <see cref="AutoMode"/>
+    /// </summary>
+    public bool ManualMode { get; set; }
 
-    /// <summary>就地·排风扇运行（0.6）</summary>
-    public bool RoomFanRunningLocal { get; set; }
+    /// <summary>
+    /// 运行模式（由 2.5 手自动位取反得到）：true=自动，false=手动
+    /// </summary>
+    public bool AutoMode => !ManualMode;
 
-    /// <summary>就地·排风扇停止（0.7）</summary>
-    public bool RoomFanStoppedLocal { get; set; }
+    /// <summary>截止阀（2.6）</summary>
+    public bool CutOffValveOpen { get; set; }
 
-    /// <summary>远程·风机运行（1.0）</summary>
-    public bool FanRunningRemote { get; set; }
+    /// <summary>消防阀（2.7）</summary>
+    public bool FireValveOpen { get; set; }
 
-    /// <summary>远程·风机停止（1.1）</summary>
-    public bool FanStoppedRemote { get; set; }
-
-    /// <summary>远程·水泵运行（1.2）</summary>
-    public bool PumpRunningRemote { get; set; }
-
-    /// <summary>远程·水泵停止（1.3）</summary>
-    public bool PumpStoppedRemote { get; set; }
-
-    /// <summary>远程·排风扇运行（1.4）</summary>
-    public bool RoomFanRunningRemote { get; set; }
-
-    /// <summary>远程·排风扇停止（1.5）</summary>
-    public bool RoomFanStoppedRemote { get; set; }
-
-    /// <summary>压差报警是否启用（1.6）</summary>
-    public bool PressureAlarmEnabled { get; set; }
-
-    /// <summary>温度报警是否启用（1.7）</summary>
-    public bool TemperatureAlarmEnabled { get; set; }
-
-    /// <summary>液位是否报警（2.0）</summary>
-    public bool LevelAlarm { get; set; }
-
-    /// <summary>风机是否运行（就地或远程任一成立）</summary>
+    /// <summary>风机运行（3.0）</summary>
     public bool FanRunning { get; set; }
 
-    /// <summary>风机是否停止（就地或远程任一成立）</summary>
-    public bool FanStopped { get; set; }
+    /// <summary>冷却风扇运行（3.1）</summary>
+    public bool CoolingFanRunning { get; set; }
 
-    /// <summary>水泵是否运行（就地或远程任一成立）</summary>
-    public bool PumpRunning { get; set; }
-
-    /// <summary>水泵是否停止（就地或远程任一成立）</summary>
-    public bool PumpStopped { get; set; }
-
-    /// <summary>排风扇是否运行（就地或远程任一成立）</summary>
-    public bool RoomFanRunning { get; set; }
-
-    /// <summary>排风扇是否停止（就地或远程任一成立）</summary>
-    public bool RoomFanStopped { get; set; }
+    /// <summary>排风扇运行（3.2）</summary>
+    public bool ExhaustFanRunning { get; set; }
 
     /// <summary>压差量程上限（Pa，4.0）</summary>
     public double PressureRangeMax { get; set; }
@@ -172,6 +146,48 @@ public class ExhaustData
             { "箱体温度", BoxTemperature }
         };
     }
+
+    /// <summary>
+    /// 报警状态汇总：蜂鸣器响、急停按下任一成立即视为存在报警
+    /// 与 PLC 侧联锁口径一致（报警复位要求「非系统运行 且 非急停 且 蜂鸣器」）
+    /// </summary>
+    public bool HasAlarm => Buzzer || EmergencyStop;
+
+    /// <summary>
+    /// 是否收到过任一状态位（byte2 / byte3）
+    /// PLC 尚未上传状态字时这些位全为 0，据此区分「设备确实停机」与「状态位未上传」
+    /// </summary>
+    public bool HasAnyStatusBit =>
+        Buzzer || AlarmReset || PowderRunning || EmergencyStop || SystemRunning ||
+        ManualMode || CutOffValveOpen || FireValveOpen ||
+        FanRunning || CoolingFanRunning || ExhaustFanRunning;
+
+    /// <summary>
+    /// 设备是否有运行读数（频率或电流大于 0），用于判断状态字是否缺失
+    /// </summary>
+    public bool HasRunReading => FanFrequency > 1 || FanCurrent > 1;
+
+    /// <summary>
+    /// 状态字缺失：一个状态位都没有，但设备明显在运行
+    /// 说明 PLC 侧还没有上传 byte2 / byte3，此时无法做联锁预判，
+    /// 过渡期直接放行命令，待 PLC 补齐状态字后自动恢复联锁校验
+    /// </summary>
+    public bool StatusBitsMissing => !HasAnyStatusBit && HasRunReading;
+
+    /// <summary>
+    /// 是否允许一键启动：PLC 侧要求「非系统运行 且 非急停 且 非蜂鸣器」
+    /// </summary>
+    public bool CanStart => !SystemRunning && !EmergencyStop && !Buzzer;
+
+    /// <summary>
+    /// 是否允许一键停止：PLC 侧要求「系统运行」为真
+    /// </summary>
+    public bool CanStop => SystemRunning;
+
+    /// <summary>
+    /// 是否允许故障复位：PLC 侧要求「非系统运行 且 非急停 且 蜂鸣器」
+    /// </summary>
+    public bool CanReset => !SystemRunning && !EmergencyStop && Buzzer;
 }
 
 /// <summary>
@@ -253,36 +269,20 @@ public static class ExhaustFrameParser
         // 第 37 个寄存器：站点编号（1~4），大端 16 位无符号
         int stationId = (data[StationOffset] << 8) | data[StationOffset + 1];
 
-        // 字节0：模式与就地侧启停位（0.0~0.7）
-        bool isRemoteMode = ReadBit(0, 0);
-        bool isAutoMode = ReadBit(0, 1);
-        bool fanRunningLocal = ReadBit(0, 2);
-        bool fanStoppedLocal = ReadBit(0, 3);
-        bool pumpRunningLocal = ReadBit(0, 4);
-        bool pumpStoppedLocal = ReadBit(0, 5);
-        bool roomFanRunningLocal = ReadBit(0, 6);
-        bool roomFanStoppedLocal = ReadBit(0, 7);
+        // 字节2：报警与系统状态位（2.0~2.7）
+        bool buzzer = ReadBit(2, 0);
+        bool alarmReset = ReadBit(2, 1);
+        bool powderRunning = ReadBit(2, 2);
+        bool emergencyStop = ReadBit(2, 3);
+        bool systemRunning = ReadBit(2, 4);
+        bool manualMode = ReadBit(2, 5);
+        bool cutOffValveOpen = ReadBit(2, 6);
+        bool fireValveOpen = ReadBit(2, 7);
 
-        // 字节1：远程侧启停位与报警使能位（1.0~1.7）
-        bool fanRunningRemote = ReadBit(1, 0);
-        bool fanStoppedRemote = ReadBit(1, 1);
-        bool pumpRunningRemote = ReadBit(1, 2);
-        bool pumpStoppedRemote = ReadBit(1, 3);
-        bool roomFanRunningRemote = ReadBit(1, 4);
-        bool roomFanStoppedRemote = ReadBit(1, 5);
-        bool pressureAlarmEnabled = ReadBit(1, 6);
-        bool tempAlarmEnabled = ReadBit(1, 7);
-
-        // 字节2：液位报警（2.0）
-        bool levelAlarm = ReadBit(2, 0);
-
-        // 聚合状态：就地或远程任一侧成立即为真，与页面显示口径保持一致
-        bool fanRunning = fanRunningLocal || fanRunningRemote;
-        bool fanStopped = fanStoppedLocal || fanStoppedRemote;
-        bool pumpRunning = pumpRunningLocal || pumpRunningRemote;
-        bool pumpStopped = pumpStoppedLocal || pumpStoppedRemote;
-        bool roomFanRunning = roomFanRunningLocal || roomFanRunningRemote;
-        bool roomFanStopped = roomFanStoppedLocal || roomFanStoppedRemote;
+        // 字节3：设备运行状态位（3.0~3.2）
+        bool fanRunning = ReadBit(3, 0);
+        bool coolingFanRunning = ReadBit(3, 1);
+        bool exhaustFanRunning = ReadBit(3, 2);
 
         // Real 类型点位：4/8/12/16/20/24/28 与 32/36/40/44/48/52/56/60/64/68
         float pressureRangeMax = ReadReal(4);
@@ -307,29 +307,17 @@ public static class ExhaustFrameParser
         {
             SlaveId = slaveId,
             StationId = stationId,
-            IsRemoteMode = isRemoteMode,
-            IsAutoMode = isAutoMode,
-            FanRunningLocal = fanRunningLocal,
-            FanStoppedLocal = fanStoppedLocal,
-            PumpRunningLocal = pumpRunningLocal,
-            PumpStoppedLocal = pumpStoppedLocal,
-            RoomFanRunningLocal = roomFanRunningLocal,
-            RoomFanStoppedLocal = roomFanStoppedLocal,
-            FanRunningRemote = fanRunningRemote,
-            FanStoppedRemote = fanStoppedRemote,
-            PumpRunningRemote = pumpRunningRemote,
-            PumpStoppedRemote = pumpStoppedRemote,
-            RoomFanRunningRemote = roomFanRunningRemote,
-            RoomFanStoppedRemote = roomFanStoppedRemote,
+            Buzzer = buzzer,
+            AlarmReset = alarmReset,
+            PowderRunning = powderRunning,
+            EmergencyStop = emergencyStop,
+            SystemRunning = systemRunning,
+            ManualMode = manualMode,
+            CutOffValveOpen = cutOffValveOpen,
+            FireValveOpen = fireValveOpen,
             FanRunning = fanRunning,
-            FanStopped = fanStopped,
-            PumpRunning = pumpRunning,
-            PumpStopped = pumpStopped,
-            RoomFanRunning = roomFanRunning,
-            RoomFanStopped = roomFanStopped,
-            PressureAlarmEnabled = pressureAlarmEnabled,
-            TemperatureAlarmEnabled = tempAlarmEnabled,
-            LevelAlarm = levelAlarm,
+            CoolingFanRunning = coolingFanRunning,
+            ExhaustFanRunning = exhaustFanRunning,
             PressureRangeMax = Math.Round(pressureRangeMax, 1),
             ExhaustTemperature = Math.Round(exhaustTemperature, 1),
             TemperatureHighAlarm = Math.Round(temperatureHighAlarm, 1),
@@ -352,13 +340,21 @@ public static class ExhaustFrameParser
         };
     }
 
+    /// <summary>三相电压/电流的物理上限（V / A），任何一相超过该值都视为干扰帧</summary>
+    public const double MaxPhaseElectricValue = 500;
+
     /// <summary>
-    /// 数据合法性校验，过滤数值明显不合理的帧（通信干扰、设备上电瞬时值等）
+    /// 累计电能合理上限（kWh）：风机满负荷约 100kWh/h，该值相当于连续运行上百年，超过即为异常读数
+    /// </summary>
+    public const double MaxEnergyKwh = 100_000_000;
+
+    /// <summary>
+    /// 逐点量程校验：过滤数值明显不合理的帧（通信干扰、字节错位、设备上电瞬时值等）
+    /// 任一关键点位越界即整帧丢弃，绝不缓存、不入库，避免把天文数字写进归档表与历史曲线
     /// </summary>
     /// <param name="data">待校验帧</param>
-    /// <param name="last">同一从站上一帧数据，用于跳变过滤；无历史传 null</param>
     /// <param name="reason">校验失败原因，成功时为 null</param>
-    public static bool Validate(ExhaustData data, ExhaustData? last, out string? reason)
+    public static bool ValidateRanges(ExhaustData data, out string? reason)
     {
         reason = null;
 
@@ -368,23 +364,52 @@ public static class ExhaustFrameParser
             return false;
         }
 
-        if (data.ExhaustTemperature < -20 || data.ExhaustTemperature > 120)
+        if (!IsFinite(data.ExhaustTemperature) || data.ExhaustTemperature < -20 || data.ExhaustTemperature > 120)
         {
             reason = $"废气温度 {data.ExhaustTemperature}℃ 超出合理范围(-20~120)";
             return false;
         }
 
-        if (data.FanFrequency < 0 || data.FanFrequency > 50)
+        if (!IsFinite(data.FanFrequency) || data.FanFrequency < 0 || data.FanFrequency > 50)
         {
             reason = $"风机频率 {data.FanFrequency}Hz 超出合理范围(0~50)";
             return false;
         }
 
-        if (data.FanCurrent < 0 || data.FanCurrent > 500)
+        if (!IsFinite(data.FanCurrent) || data.FanCurrent < 0 || data.FanCurrent > MaxPhaseElectricValue)
         {
-            reason = $"风机电流 {data.FanCurrent}A 超出合理范围(0~500)";
+            reason = $"风机电流 {data.FanCurrent}A 超出合理范围(0~{MaxPhaseElectricValue})";
             return false;
         }
+
+        // 三相电压/电流：现场为 220V/380V 系统、电流百安级，
+        // 任何一相超过 500 都只可能是干扰帧（实测出现过 451.3、76323784 这类错值）
+        if (!IsValidPhase("A相电压", data.VoltageA, out reason)) return false;
+        if (!IsValidPhase("B相电压", data.VoltageB, out reason)) return false;
+        if (!IsValidPhase("C相电压", data.VoltageC, out reason)) return false;
+        if (!IsValidPhase("A相电流", data.CurrentA, out reason)) return false;
+        if (!IsValidPhase("B相电流", data.CurrentB, out reason)) return false;
+        if (!IsValidPhase("C相电流", data.CurrentC, out reason)) return false;
+
+        // 累计电能是电表累计读数，只允许非负且不超过合理上限
+        if (!IsFinite(data.EnergyKwh) || data.EnergyKwh < 0 || data.EnergyKwh > MaxEnergyKwh)
+        {
+            reason = $"累计电能 {data.EnergyKwh}kWh 超出合理范围(0~{MaxEnergyKwh})";
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// 数据合法性校验，过滤数值明显不合理的帧（通信干扰、设备上电瞬时值等）
+    /// </summary>
+    /// <param name="data">待校验帧</param>
+    /// <param name="last">同一从站上一帧数据，用于跳变过滤；无历史传 null</param>
+    /// <param name="reason">校验失败原因，成功时为 null</param>
+    public static bool Validate(ExhaustData data, ExhaustData? last, out string? reason)
+    {
+        if (!ValidateRanges(data, out reason)) return false;
 
         if (last != null)
         {
@@ -398,4 +423,21 @@ public static class ExhaustFrameParser
 
         return true;
     }
+
+    /// <summary>三相电压/电流单点校验：必须为有限值且落在 0~500 之内</summary>
+    private static bool IsValidPhase(string name, double value, out string? reason)
+    {
+        reason = null;
+
+        if (!IsFinite(value) || value < 0 || value > MaxPhaseElectricValue)
+        {
+            reason = $"{name} {value} 超出合理范围(0~{MaxPhaseElectricValue})";
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>是否为有限数值：NaN/Infinity 多由字节错位解析而来，必须排除</summary>
+    private static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
 }

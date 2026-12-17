@@ -37,6 +37,9 @@ builder.Services.AddSingleton<SerialPortService>();        // COM3串口数据�
 builder.Services.Configure<ExhaustTcpOptions>(
     builder.Configuration.GetSection("ExhaustTcp"));          // 废气处理独立TCP通道配置
 builder.Services.AddSingleton<ExhaustTcpService>();        // 废气处理独立TCP数据服务
+builder.Services.Configure<ExhaustControlOptions>(
+    builder.Configuration.GetSection("ExhaustControl"));     // 废气处理远程控制（密码防护）配置
+builder.Services.AddSingleton<ExhaustControlService>();   // 废气处理远程控制服务（密码校验+命令下发）
 builder.Services.AddSingleton<TablestoreService>();        // 阿里云Tablestore数据存储服务
 builder.Services.AddSingleton<OpcUaConfigService>(sp =>    // OPC UA配置服务
     new OpcUaConfigService(

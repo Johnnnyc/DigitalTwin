@@ -100,6 +100,15 @@ public class ExhaustArchiveService : BackgroundService
                 continue;
             }
 
+            // 写库前的最后一道闸门：解析阶段已校验过，这里再按量程复核一次，
+            // 任何一相电压/电流超过 500 或电能越界的帧都不允许进入归档表
+            if (!ExhaustFrameParser.ValidateRanges(data, out var invalidReason))
+            {
+                _logger.LogWarning("站点 {Station} 数据越界，本次不写入归档表：{Reason}",
+                    ExhaustStations.GetName(stationId), invalidReason);
+                continue;
+            }
+
             rows.Add(data);
         }
 
@@ -136,21 +145,23 @@ public class ExhaustArchiveService : BackgroundService
     private static string GetDeviceName(int stationId) => ExhaustStations.GetName(stationId) + "除尘";
 
     /// <summary>
-    /// 运行状态判据：任一运行位置位，或运行电流超过阈值
+    /// 运行状态判据：系统运行位置位，或运行电流超过阈值
     /// 与前端页面保持同一口径，避免页面显示运行中、库里却记已停止
     /// </summary>
     private string GetRunState(ExhaustData data)
     {
-        bool running = data.FanRunning || data.PumpRunning || data.RoomFanRunning
-                       || data.FanCurrent > _options.RunCurrentThreshold;
+        bool running = data.SystemRunning || data.FanRunning || data.FanCurrent > _options.RunCurrentThreshold;
         return running ? "运行中" : "已停止";
     }
 
     /// <summary>
-    /// 运行模式：远程/就地 + 自动/手动
+    /// 运行模式：手自动位决定自动/手动，急停时优先标注急停
     /// </summary>
     private static string GetRunMode(ExhaustData data)
-        => (data.IsRemoteMode ? "远程" : "就地") + (data.IsAutoMode ? "自动" : "手动");
+    {
+        if (data.EmergencyStop) return "急停";
+        return data.AutoMode ? "自动" : "手动";
+    }
 
     private string BuildConnectionString()
         => $"Provider=SQLOLEDB;Data Source={_options.DataSource};Initial Catalog={_options.InitialCatalog};" +
@@ -165,7 +176,7 @@ public class ExhaustArchiveService : BackgroundService
             "[进口压力]", "[出口压力]", "[箱体温度]",
             "[A相电压]", "[B相电压]", "[C相电压]",
             "[A相电流]", "[B相电流]", "[C相电流]",
-            "[累计电能]", "[液位报警]", "[压差报警启用]", "[温度报警启用]");
+            "[累计电能]", "[蜂鸣器]", "[急停]", "[系统运行]");
 
         return $"INSERT INTO [{_options.TableName}] ({columns}) VALUES (" +
                string.Join(", ", Enumerable.Repeat("?", 23)) + ")";
@@ -192,10 +203,14 @@ public class ExhaustArchiveService : BackgroundService
         cmd.Parameters.AddWithValue("A相电流", data.CurrentA);
         cmd.Parameters.AddWithValue("B相电流", data.CurrentB);
         cmd.Parameters.AddWithValue("C相电流", data.CurrentC);
-        cmd.Parameters.AddWithValue("累计电能", data.EnergyKwh);
-        cmd.Parameters.AddWithValue("液位报警", data.LevelAlarm);
-        cmd.Parameters.AddWithValue("压差报警启用", data.PressureAlarmEnabled);
-        cmd.Parameters.AddWithValue("温度报警启用", data.TemperatureAlarmEnabled);
+        // 累计电能是电表累计读数，掉电/清零/通讯干扰时设备会上传 0，
+        // 若把 0 写进库，后续恢复真实读数时差值会被算成天文数字，
+        // 因此 0 或负值一律写 NULL，统计时按“该时段无有效读数”处理
+        cmd.Parameters.AddWithValue("累计电能",
+            data.EnergyKwh > 0 ? data.EnergyKwh : (object)DBNull.Value);
+        cmd.Parameters.AddWithValue("蜂鸣器", data.Buzzer);
+        cmd.Parameters.AddWithValue("急停", data.EmergencyStop);
+        cmd.Parameters.AddWithValue("系统运行", data.SystemRunning);
     }
 
     /// <summary>
@@ -219,6 +234,7 @@ public class ExhaustArchiveService : BackgroundService
                 var objId = check.ExecuteScalar();
                 if (objId != null && objId != DBNull.Value)
                 {
+                    EnsureColumns(conn);
                     _tableReady = true;
                     return;
                 }
@@ -249,15 +265,43 @@ CREATE TABLE [{_options.TableName}] (
     [B相电流]        FLOAT         NULL,
     [C相电流]        FLOAT         NULL,
     [累计电能]       FLOAT         NULL,
-    [液位报警]       BIT           NULL,
-    [压差报警启用]   BIT           NULL,
-    [温度报警启用]   BIT           NULL
+    [蜂鸣器]         BIT           NULL,
+    [急停]           BIT           NULL,
+    [系统运行]       BIT           NULL
 )";
                 create.ExecuteNonQuery();
             }
 
             _tableReady = true;
             _logger.LogInformation("已创建归档表 {Table}", _options.TableName);
+        }
+    }
+
+    /// <summary>
+    /// 表已存在时补齐新增列：点位表调整后（液位报警等旧列换成蜂鸣器/急停/系统运行），
+    /// 现场老表结构缺少新列会导致插入失败，这里按列名逐个检查并补加
+    /// </summary>
+    private void EnsureColumns(OleDbConnection conn)
+    {
+        var required = new (string Name, string Type)[]
+        {
+            ("蜂鸣器", "BIT"),
+            ("急停", "BIT"),
+            ("系统运行", "BIT")
+        };
+
+        foreach (var (name, type) in required)
+        {
+            using var check = conn.CreateCommand();
+            check.CommandText = $"SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS " +
+                                $"WHERE TABLE_NAME = '{_options.TableName}' AND COLUMN_NAME = '{name}'";
+            var count = Convert.ToInt32(check.ExecuteScalar());
+            if (count > 0) continue;
+
+            using var alter = conn.CreateCommand();
+            alter.CommandText = $"ALTER TABLE [{_options.TableName}] ADD [{name}] {type} NULL";
+            alter.ExecuteNonQuery();
+            _logger.LogInformation("归档表 {Table} 已补充列 {Column}", _options.TableName, name);
         }
     }
 }

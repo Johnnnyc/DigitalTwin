@@ -31,6 +31,37 @@ public class ExhaustTcpService : IDisposable
     private readonly ExhaustTcpOptions _options;
     private readonly object _lock = new();
 
+    /// <summary>写通道独立加锁，避免多站点并发下发时命令帧互相穿插</summary>
+    private readonly SemaphoreSlim _writeLock = new(1, 1);
+
+    /// <summary>
+    /// 最近一次实际下发命令的时间点（UTC）
+    /// 所有站点共用同一条 TCP 连接与 PLC 接收区，因此节流按全局窗口计算：
+    /// PLC 每 8 秒才读一次，窗口内任何站点的命令都顺延到下一个窗口
+    /// 读写均需在 _commandLock 内进行
+    /// </summary>
+    private DateTime _lastCommandSentAtUtc = DateTime.MinValue;
+
+    /// <summary>
+    /// 待下发命令队列：窗口内到达的命令先排队，由后台泵在下一个 8 秒窗口自动下发，
+    /// 保证 PLC 接收区里同一时刻只有一帧，避免多帧堆积被一次性读走造成解析错位
+    /// 同一站点只保留最新一条命令，连续点击不会累积多帧
+    /// </summary>
+    private readonly List<PendingCommand> _pendingCommands = new();
+
+    /// <summary>保护 _pendingCommands 与 _lastCommandSentAtUtc</summary>
+    private readonly object _commandLock = new();
+
+    /// <summary>命令队列有新命令到达的唤醒信号（最大计数 1，仅用于唤醒，不承载队列长度）</summary>
+    private readonly SemaphoreSlim _commandSignal = new(0, 1);
+
+    private int _pumpStarted;
+    private CancellationTokenSource? _pumpCts;
+    private Task? _pumpTask;
+
+    /// <summary>排队中的一条命令</summary>
+    private sealed record PendingCommand(byte CommandCode, byte StationId, DateTime EnqueuedAtUtc);
+
     private TcpClient? _client;
     private NetworkStream? _stream;
     private string? _connectedIp;
@@ -301,6 +332,187 @@ public class ExhaustTcpService : IDisposable
         ExhaustDataReceived?.Invoke(this, data);
     }
 
+    /// <summary>
+    /// 下发远程控制命令
+    /// 与数据接收共用同一条 TCP 连接：设备为主动推送模式，写命令不会打断接收流，
+    /// PLC 侧把收到的字节按 int 数组解析，比对固定头 [99,99,99,命令码,站点号]，
+    /// 匹配后按命令码置位/复位系统运行位
+    /// 注意：每个值必须写成 2 字节大端整数，整帧 10 字节；只发 5 字节会让 PLC
+    /// 把相邻两个值拼成一个 2 万多的数，命令必然不生效
+    /// 只下发单帧：PLC 每 8 秒才读一次接收区，重复发送会让多余帧堆在缓冲区，
+    /// 被 PLC 当作下一周期数据读取，反而导致解析窗口错位
+    /// 排队节流：命令不丢弃，按到达顺序排队，每个 8 秒窗口只放行一帧；
+    /// 窗口内其它站点的命令顺延到下一个窗口，连续点击同站点则只保留最新一条
+    /// </summary>
+    /// <param name="commandCode">命令码：99=故障复位，100=一键启动，101=一键停止</param>
+    /// <param name="stationId">目标站点编号（1~4）</param>
+    /// <param name="ct">取消令牌</param>
+    /// <returns>Ok=是否已受理；Message=受理说明或失败原因</returns>
+    public Task<(bool Ok, string Message)> SendCommandAsync(byte commandCode, byte stationId, CancellationToken ct = default)
+    {
+        if (!IsValidStation(stationId))
+        {
+            _logger.LogWarning("废气处理控制命令被拒绝：站点编号 {Station} 无效", stationId);
+            return Task.FromResult<(bool, string)>((false, $"站点编号 {stationId} 无效"));
+        }
+
+        EnsurePumpStarted();
+
+        var interval = TimeSpan.FromSeconds(Math.Max(1, _options.CommandIntervalSeconds));
+        var waitSeconds = 0d;
+
+        lock (_commandLock)
+        {
+            var existingIndex = _pendingCommands.FindIndex(c => c.StationId == stationId);
+            var command = new PendingCommand(commandCode, stationId, DateTime.UtcNow);
+
+            int position;
+            if (existingIndex >= 0)
+            {
+                _pendingCommands[existingIndex] = command;
+                position = existingIndex;
+                _logger.LogInformation("废气处理控制命令已排队（同站点命令被替换）：{Command} → 站点{Station}，队列第 {Position} 位",
+                    ExhaustCommandCode.GetName(commandCode), stationId, position + 1);
+            }
+            else
+            {
+                _pendingCommands.Add(command);
+                position = _pendingCommands.Count - 1;
+                _logger.LogInformation("废气处理控制命令已排队：{Command} → 站点{Station}，队列第 {Position} 位",
+                    ExhaustCommandCode.GetName(commandCode), stationId, position + 1);
+            }
+
+            var now = DateTime.UtcNow;
+            var due = _lastCommandSentAtUtc + interval;
+            var firstDelay = due > now ? (due - now).TotalSeconds : 0d;
+            waitSeconds = firstDelay + position * interval.TotalSeconds;
+        }
+
+        ReleaseCommandSignal();
+
+        var message = waitSeconds <= 0.5
+            ? $"{ExhaustStations.GetName(stationId)}「{ExhaustCommandCode.GetName(commandCode)}」命令已下发"
+            : $"{ExhaustStations.GetName(stationId)}「{ExhaustCommandCode.GetName(commandCode)}」命令已排队，约 {Math.Ceiling(waitSeconds)} 秒后下发";
+
+        return Task.FromResult<(bool, string)>((true, message));
+    }
+
+    /// <summary>启动命令下发泵（幂等，只启动一次）</summary>
+    private void EnsurePumpStarted()
+    {
+        if (Interlocked.CompareExchange(ref _pumpStarted, 1, 0) != 0) return;
+
+        _pumpCts = new CancellationTokenSource();
+        var token = _pumpCts.Token;
+        _pumpTask = Task.Run(() => CommandPumpLoopAsync(token), token);
+        _logger.LogInformation("废气处理控制命令下发泵已启动，下发间隔 {Seconds} 秒", _options.CommandIntervalSeconds);
+    }
+
+    /// <summary>
+    /// 唤醒下发泵。信号量上限为 1 且仅用于唤醒，
+    /// 若计数已满说明泵尚未处理，无需重复唤醒，此时 Release 会抛出异常，直接忽略
+    /// </summary>
+    private void ReleaseCommandSignal()
+    {
+        try { _commandSignal.Release(); }
+        catch (SemaphoreFullException) { }
+    }
+
+    /// <summary>
+    /// 命令下发泵：按队列顺序出队，保证任意两次实际下发之间至少间隔一个窗口，
+    /// 从而让 PLC 每个读取周期只看到一帧
+    /// </summary>
+    private async Task CommandPumpLoopAsync(CancellationToken token)
+    {
+        var interval = TimeSpan.FromSeconds(Math.Max(1, _options.CommandIntervalSeconds));
+
+        while (!token.IsCancellationRequested)
+        {
+            try
+            {
+                TimeSpan delay;
+                bool hasPending;
+
+                lock (_commandLock)
+                {
+                    hasPending = _pendingCommands.Count > 0;
+                    var due = _lastCommandSentAtUtc + interval;
+                    var now = DateTime.UtcNow;
+                    delay = due > now ? due - now : TimeSpan.Zero;
+                }
+
+                if (!hasPending)
+                {
+                    await _commandSignal.WaitAsync(token);
+                    continue;
+                }
+
+                if (delay > TimeSpan.Zero)
+                {
+                    await _commandSignal.WaitAsync(delay, token);
+                    continue;
+                }
+
+                PendingCommand? command;
+                lock (_commandLock)
+                {
+                    if (_pendingCommands.Count == 0) continue;
+                    command = _pendingCommands[0];
+                    _pendingCommands.RemoveAt(0);
+                }
+
+                await SendFrameDirectAsync(command, token);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "废气处理控制命令下发泵异常");
+            }
+        }
+    }
+
+    /// <summary>实际写出一帧命令，成功后刷新窗口时间戳</summary>
+    private async Task SendFrameDirectAsync(PendingCommand command, CancellationToken ct)
+    {
+        var frame = ExhaustCommandFrame.Build(command.CommandCode, command.StationId);
+
+        await _writeLock.WaitAsync(ct);
+        try
+        {
+            NetworkStream? stream;
+            lock (_lock) stream = _stream;
+
+            if (stream == null || !IsConnected)
+            {
+                _logger.LogWarning("废气处理控制命令下发失败：TCP 未连接（{Command} → 站点{Station}）",
+                    ExhaustCommandCode.GetName(command.CommandCode), command.StationId);
+                return;
+            }
+
+            await stream.WriteAsync(frame.AsMemory(), ct);
+            await stream.FlushAsync(ct);
+
+            lock (_commandLock) _lastCommandSentAtUtc = DateTime.UtcNow;
+
+            _logger.LogInformation("废气处理控制命令已下发：{Command}({Code}) → 站点{Station} int=[{Values}] 字节={Frame}",
+                ExhaustCommandCode.GetName(command.CommandCode), command.CommandCode, command.StationId,
+                ExhaustCommandFrame.ToDisplay(frame), ExhaustCommandFrame.ToHex(frame));
+        }
+        catch (Exception ex)
+        {
+            lock (_lock) _lastErrorMessage = $"控制命令下发失败: {ex.Message}";
+            _logger.LogWarning(ex, "废气处理控制命令下发异常：{Command} → 站点{Station}",
+                ExhaustCommandCode.GetName(command.CommandCode), command.StationId);
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
+    }
+
     private void CloseClient()
     {
         lock (_lock)
@@ -323,6 +535,16 @@ public class ExhaustTcpService : IDisposable
     {
         try
         {
+            _pumpCts?.Cancel();
+            _pumpTask?.Wait(TimeSpan.FromSeconds(3));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "停止废气处理命令下发泵时出现异常");
+        }
+
+        try
+        {
             _cts?.Cancel();
             _loopTask?.Wait(TimeSpan.FromSeconds(3));
         }
@@ -331,7 +553,10 @@ public class ExhaustTcpService : IDisposable
             _logger.LogDebug(ex, "停止废气处理 TCP 接收循环时出现异常");
         }
 
+        _pumpCts?.Dispose();
+        _commandSignal.Dispose();
         _cts?.Dispose();
+        _writeLock.Dispose();
         CloseClient();
     }
 }

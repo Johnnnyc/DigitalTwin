@@ -103,12 +103,6 @@ const $ = id => document.getElementById(id);
 function fmt1(v){ return (Math.round(v*10)/10).toFixed(1); }
 function fmt2(v){ return (Math.round(v*100)/100).toFixed(2); }
 
-function stateOf(runBit, stopBit){
-  if (getBit(runBit[0], runBit[1])) return 'run';
-  if (getBit(stopBit[0], stopBit[1])) return 'stop';
-  return 'idle';
-}
-
 function setDeviceState(el, state){
   if (!el) return;
   el.classList.remove('run','stop','stopstate');
@@ -116,24 +110,45 @@ function setDeviceState(el, state){
   else { el.classList.add('stop'); el.classList.add('stopstate'); }
 }
 
+/* 状态面板单项：active 时套用 onCls（绿色/报警/告警），否则回落默认灰态 */
+function setStateItem(id, active, onCls){
+  const el = $(id);
+  if (!el) return;
+  el.classList.remove('on','alarm','warn');
+  if (active && onCls) el.classList.add(onCls);
+}
+
+/* 一键控制按钮可用性：不可用时置灰并禁止点击，避免下发必然被 PLC 忽略的命令
+   控制功能整体关闭时，所有按钮一律保持禁用 */
+let ctrlDisabled = false;
+function setBtnState(act, enabled){
+  const btn = document.querySelector(`.hbtn[data-act="${act}"]`);
+  if (!btn) return;
+  const ok = enabled && !ctrlDisabled;
+  btn.classList.toggle('disabled', !ok);
+  btn.disabled = !ok;
+}
+
 function render(){
-  /* ---- 区域1 ---- */
-  const remote = getBit(0, 0);
-  const auto = getBit(0, 1);
-  const modeText = (remote ? '远程' : '就地') + (auto ? '自动' : '手动');
-  $('v-runmode').textContent = modeText;
+  /* ---- 区域1：运行模式取 2.5 手自动位（该位为 0 时是自动模式）---- */
+  const auto = !getBit(2, 5);
+  $('v-runmode').textContent = auto ? '自动' : '手动';
 
-  const fanRun   = getBit(0,2) || getBit(1,0);
-  const fanStop  = getBit(0,3) || getBit(1,1);
-  const pumpRun  = getBit(0,4) || getBit(1,2);
-  const pumpStop = getBit(0,5) || getBit(1,3);
-  const roomRun  = getBit(0,6) || getBit(1,4);
-  const roomStop = getBit(0,7) || getBit(1,5);
+  /* ---- 新点位表状态位（byte2 / byte3）---- */
+  const buzzer   = getBit(2, 0);   // 蜂鸣器
+  const powder   = getBit(2, 2);   // 喷粉启停
+  const eStop    = getBit(2, 3);   // 急停
+  const sysRun   = getBit(2, 4);   // 系统运行
+  const cutoff   = getBit(2, 6);   // 截止阀
+  const fire     = getBit(2, 7);   // 消防阀
+  const fanRun   = getBit(3, 0);   // 风机运行
+  const coolFan  = getBit(3, 1);   // 冷却风扇运行
+  const exFan    = getBit(3, 2);   // 排风扇运行
 
-  // 运行电流超过阈值时视为运行中（运行位可能未置位，现场以电流为准）
+  // 运行电流超过阈值时也视为运行中（运行位可能未置位，现场以电流为准）
   const ampRunning = getReal(24) > RUN_AMP_THRESHOLD;
 
-  const anyRun = fanRun || pumpRun || roomRun || ampRunning;
+  const anyRun = sysRun || fanRun || coolFan || exFan || ampRunning;
   const sysEl = $('v-sysstate');
   sysEl.textContent = anyRun ? '运行中' : '已停止';
   sysEl.className = 'val' + (anyRun ? '' : ' warn');
@@ -143,15 +158,31 @@ function render(){
   $('v-comm').textContent = fresh ? '正常' : '中断';
   $('v-comm').className = 'val' + (fresh ? '' : ' err');
 
-  const dpEn  = getBit(1,6);
-  const tpEn  = getBit(1,7);
-  const lvAl  = getBit(2,0);
+  /* ---- 故障计数：急停、蜂鸣器、温度超限各自计一项 ---- */
+  const tempNow = getReal(8), tempSet = getReal(12);
+  const pressMax = getReal(4);
+  const dpNow = getReal(64) - getReal(60);
+  const tpAlarm = tempSet > 0 && tempNow > tempSet;
+  const dpAlarm = pressMax > 0 && dpNow > pressMax;
+
   let faults = 0;
-  if (fanStop && !fanRun) faults++;
-  if (tpEn && getReal(8) > getReal(12)) faults++;
-  if (lvAl) faults++;
+  if (eStop) faults++;
+  if (buzzer) faults++;
+  if (tpAlarm) faults++;
   $('v-fault').textContent = faults;
   $('v-fault').className = 'val' + (faults ? ' err' : '');
+
+  /* ---- 设备状态面板 ---- */
+  setStateItem('st-sysrun',  sysRun,  'on');
+  setStateItem('st-estop',   eStop,   'alarm');
+  setStateItem('st-buzzer',  buzzer,  'alarm');
+  setStateItem('st-auto',    auto,    'on');
+  setStateItem('st-powder',  powder,  'on');
+  setStateItem('st-cutoff',  cutoff,  'on');
+  setStateItem('st-fire',    fire,    'alarm');
+  setStateItem('st-fan',     fanRun,  'on');
+  setStateItem('st-coolfan', coolFan, 'on');
+  setStateItem('st-exfan',   exFan,   'on');
 
   /* ---- 核心参数：全部 18 个 DW 点位 ---- */
   const freq    = getReal(20),  setF   = getReal(16), remSet = getReal(28),
@@ -184,10 +215,10 @@ function render(){
   $('p-tempmargin').className = 'v' + (margin <= 5 ? ' err' : margin <= 15 ? ' amber' : ' g');
 
   $('p-pressure').innerHTML = Math.round(press) + '<u>Pa</u>';
-  $('p-dpalarm').textContent = dpEn ? '启用' : '未启用';
-  $('p-dpalarm').className = 'v' + (dpEn ? ' amber' : '');
-  $('p-tpalarm').textContent = tpEn ? '启用' : '未启用';
-  $('p-tpalarm').className = 'v' + (tpEn ? ' amber' : '');
+  $('p-dpalarm').textContent = dpAlarm ? '报警' : '正常';
+  $('p-dpalarm').className = 'v' + (dpAlarm ? ' amber' : '');
+  $('p-tpalarm').textContent = tpAlarm ? '报警' : '正常';
+  $('p-tpalarm').className = 'v' + (tpAlarm ? ' amber' : '');
 
   /* 设备全息图实时测点：把进出口压力、压差值、箱体温度标到对应管路/箱体位置
      压差值 = 出口压力 - 进口压力，即滤筒前后的阻力损失 */
@@ -237,31 +268,34 @@ function render(){
     ? new Date(stData.at).toLocaleTimeString('zh-CN', { hour12: false })
     : '--:--:--';
 
-  /* ---- 报警胶囊：三项统一口径，位为 0 时一律显示“未启用” ---- */
+  /* ---- 报警胶囊：按新点位表的实际报警判据着色 ---- */
   const alDp = $('al-dp'), alTp = $('al-tp'), alLv = $('al-lv');
   const setAlarm = (el, on, onText, onCls) => {
     el.className = 'alarm ' + (on ? onCls : 'off');
-    el.querySelector('.s').textContent = on ? onText : '未启用';
+    el.querySelector('.s').textContent = on ? onText : '正常';
   };
-  setAlarm(alDp, dpEn, '启用', 'pink');
-  setAlarm(alTp, tpEn, '启用', 'amber');
-  setAlarm(alLv, lvAl, '报警', 'pink');
+  setAlarm(alDp, dpAlarm, '超限', 'pink');
+  setAlarm(alTp, tpAlarm, '超限', 'amber');
+  setAlarm(alLv, eStop, '急停', 'pink');
 
-  /* ---- 设备状态联动 ---- */
-  setDeviceState($('devA'), roomRun ? 'run' : (roomStop ? 'stop' : 'idle'));
-  setDeviceState($('devB'), fanRun ? 'run' : (fanStop ? 'stop' : 'idle'));
-  setDeviceState($('devC'), pumpRun ? 'run' : (pumpStop ? 'stop' : 'idle'));
-  setDeviceState($('devD'), roomRun ? 'run' : (roomStop ? 'stop' : 'idle'));
+  /* ---- 设备状态联动：风机、排风扇、冷却风扇分别对应三台机组 ---- */
+  setDeviceState($('devA'), exFan ? 'run' : 'stop');
+  setDeviceState($('devB'), fanRun ? 'run' : 'stop');
+  setDeviceState($('devC'), coolFan ? 'run' : 'stop');
+  setDeviceState($('devD'), exFan ? 'run' : 'stop');
 
-  /* ---- 控制按钮态 ---- */
-  document.querySelectorAll('.hbtn').forEach(b => b.classList.remove('on'));
-  if (remote) document.querySelector('[data-act="mode"]').classList.add('on');
-  if (fanRun) document.querySelector('[data-act="fanStart"]').classList.add('on');
-  if (fanStop) document.querySelector('[data-act="fanStop"]').classList.add('on');
-  if (pumpRun) document.querySelector('[data-act="pumpStart"]').classList.add('on');
-  if (pumpStop) document.querySelector('[data-act="pumpStop"]').classList.add('on');
-  if (roomRun) document.querySelector('[data-act="fanRoomStart"]').classList.add('on');
-  if (roomStop) document.querySelector('[data-act="fanRoomStop"]').classList.add('on');
+  /* ---- 控制按钮态：一键启动/停止/复位按 PLC 联锁条件决定可用性 ---- */
+  // 过渡期：PLC 还没上传 byte2/byte3 状态字时，所有状态位恒为 0，
+  // 若仍按联锁判据置灰，三个按钮会永远不可点，因此此时全部放行
+  const bitsMissing = !(buzzer || powder || eStop || sysRun || auto || cutoff || fire ||
+                        fanRun || coolFan || exFan) && ampRunning;
+
+  const canStart = bitsMissing || (!sysRun && !eStop && !buzzer);
+  const canStop  = bitsMissing || sysRun;
+  const canReset = bitsMissing || (!sysRun && !eStop && buzzer);
+  setBtnState('start', canStart);
+  setBtnState('stop',  canStop);
+  setBtnState('reset', canReset);
 
   /* ---- DW 表 ---- */
   renderDWTable();
@@ -353,18 +387,6 @@ function renderDWTable(){
 /* 每站点独立记录收数时间，超过 5 秒未收到该站点的数据即视为该设备通讯中断 */
 const COMM_TIMEOUT = 5000;
 
-/* 控制下发接口：把操作写入设备的请求暂存，实际由后端 PLC/串口写寄存器实现 */
-function writeToDevice(payload){
-  // payload = { type:'bit'|'real', off, bit, value, station }
-  return new Promise(resolve => {
-    setTimeout(() => {
-      if (payload.type === 'bit')  setBit(payload.off, payload.bit, payload.value);
-      if (payload.type === 'real') setReal(payload.off, payload.value);
-      resolve(true);
-    }, 120);
-  });
-}
-
 /* 接收后端推送的废气帧：按 StationId 写入对应站点的缓冲 */
 function applyExhaustFrame(d){
   if (!d) return;
@@ -385,8 +407,19 @@ function applyExhaustFrame(d){
     const setB = (off, bit, val) => { if (val) b[off] |= (1 << bit); else b[off] &= ~(1 << bit); };
     const setR = (off, val) => v.setFloat32(off, Number.isFinite(val) ? val : 0, false);
 
-    setB(0, 0, d.isRemoteMode || d.IsRemoteMode ? 1 : 0);
-    setB(0, 1, d.isAutoMode || d.IsAutoMode ? 1 : 0);
+    // 状态位（byte2 / byte3）与后端 ExhaustData 一一对应
+    setB(2, 0, d.buzzer ?? d.Buzzer);
+    setB(2, 1, d.alarmReset ?? d.AlarmReset);
+    setB(2, 2, d.powderRunning ?? d.PowderRunning);
+    setB(2, 3, d.emergencyStop ?? d.EmergencyStop);
+    setB(2, 4, d.systemRunning ?? d.SystemRunning);
+    // 2.5 手自动位：后端 AutoMode 为 true 表示自动，而原始位 0 才是自动，故取反回填
+    setB(2, 5, !(d.autoMode ?? d.AutoMode));
+    setB(2, 6, d.cutOffValveOpen ?? d.CutOffValveOpen);
+    setB(2, 7, d.fireValveOpen ?? d.FireValveOpen);
+    setB(3, 0, d.fanRunning ?? d.FanRunning);
+    setB(3, 1, d.coolingFanRunning ?? d.CoolingFanRunning);
+    setB(3, 2, d.exhaustFanRunning ?? d.ExhaustFanRunning);
     setR(4,  d.pressureRangeMax ?? d.PressureRangeMax ?? 0);           // 压差量程上限
     setR(8,  d.exhaustTemperature ?? d.ExhaustTemperature ?? 0);       // 废气温度
     setR(12, d.temperatureHighAlarm ?? d.TemperatureHighAlarm ?? 0);   // 温度高报警设定
@@ -415,7 +448,9 @@ function applyExhaustFrame(d){
     const dtSec = (nowTs - st.lastFrameTs) / 1000;
     // 异常间隔（过大或为负）不计入，避免休眠/断线后一次性跳变
     if (dtSec > 0 && dtSec <= 60){
-      const runBit = ((st.buf[0] >> 2) & 1) === 1 || ((st.buf[1] >> 0) & 1) === 1;
+      // 运行判据：系统运行位（2.4）或任一机组运行位（3.0~3.2）置位，或电流超过阈值
+      const runBit = ((st.buf[2] >> 4) & 1) === 1
+                  || ((st.buf[3] & 0x07) !== 0);
       const ampOn = st.view.getFloat32(24, false) > RUN_AMP_THRESHOLD;
       if (runBit || ampOn) st.runSec += dtSec;
     }
@@ -494,20 +529,156 @@ function startExhaustSignalR(){
   });
 }
 
-/* ===================== 控制交互 ===================== */
+/* ===================== 控制交互（密码防护 + 固定头命令帧） ===================== */
+/* 三个核心按钮对应 PLC 侧的命令码：
+   start=100 一键启动（PLC 把「系统运行」置 1）
+   stop =101 一键停止（PLC 把「系统运行」置 0）
+   reset=99  故障复位（PLC 复位报警蜂鸣）
+   命令帧由后端构造为 5 个 int：[99,99,99,命令码,站点号]，每个 int 占 2 字节，
+   整帧 10 字节（如一键启动=00 63 00 63 00 63 00 64 00 02），页面只传动作名与站点号 */
 const ACTIONS = {
-  mode:        {label:'切换远程/就地模式', bits:[[0,0]]},
-  fanStart:    {label:'远程风机启动',     bits:[[1,0,1],[1,1,0]]},
-  fanStop:     {label:'远程风机停止',     bits:[[1,0,0],[1,1,1]]},
-  pumpStart:   {label:'远程水泵启动',     bits:[[1,2,1],[1,3,0]]},
-  pumpStop:    {label:'远程水泵停止',     bits:[[1,2,0],[1,3,1]]},
-  fanRoomStart:{label:'远程排风扇启动',   bits:[[1,4,1],[1,5,0]]},
-  fanRoomStop: {label:'远程排风扇停止',   bits:[[1,4,0],[1,5,1]]},
-  silence:     {label:'故障消音',         bits:[]},   // 新点位表未定义消音点，仅保留按钮占位
-  oneStart:    {label:'远程一键启动',     bits:[[1,0,1],[1,2,1],[1,4,1],[1,1,0],[1,3,0],[1,5,0]]},
-  oneStop:     {label:'远程一键停止',     bits:[[1,0,0],[1,2,0],[1,4,0],[1,1,1],[1,3,1],[1,5,1]]}
+  start: {label:'一键启动', code:100},
+  stop:  {label:'一键停止', code:101},
+  reset: {label:'故障复位', code:99}
 };
 
+/* 密码票据：校验通过后由后端返回，有效期内重复操作不再要求输入密码 */
+let ctrlTicket = null;
+let ctrlTicketAt = 0;
+let ctrlTicketMinutes = 5;
+
+/* 后端密码锁定截止时间：锁定期间提示优先于票据状态 */
+let ctrlLockedUntil = 0;
+
+function ticketValid(){
+  if (!ctrlTicket) return false;
+  return Date.now() - ctrlTicketAt < ctrlTicketMinutes * 60 * 1000;
+}
+
+function lockRemainSeconds(){
+  const left = Math.floor((ctrlLockedUntil - Date.now()) / 1000);
+  return left > 0 ? left : 0;
+}
+
+function clearTicket(){
+  ctrlTicket = null;
+  ctrlTicketAt = 0;
+  updateLockHint();
+}
+
+/* 密码状态提示：右上角小标签，反映当前是否需要输入密码 */
+function updateLockHint(){
+  const el = $('lockHint');
+  const tip = $('pwdTip');
+  if (!el) return;
+
+  // 控制功能整体关闭时，提示固定，不随后续操作变化
+  if (ctrlDisabled){
+    el.className = 'lock-hint off';
+    el.textContent = '控制已关闭';
+    if (tip) tip.textContent = '远程控制功能当前已关闭';
+    return;
+  }
+
+  // 密码连续错误锁定期间，显示剩余秒数
+  const lockLeft = lockRemainSeconds();
+  if (lockLeft > 0){
+    el.className = 'lock-hint off';
+    el.textContent = `锁定 ${lockLeft} 秒`;
+    if (tip) tip.textContent = '密码错误次数过多，暂时锁定，请稍后再试';
+    return;
+  }
+
+  if (ticketValid()){
+    const left = Math.max(1, Math.ceil((ctrlTicketMinutes * 60 - (Date.now() - ctrlTicketAt) / 1000) / 60));
+    el.className = 'lock-hint ok';
+    el.textContent = `已验证 ${left} 分钟`;
+    if (tip) tip.textContent = '密码已验证，有效期内可直接操作';
+  } else {
+    el.className = 'lock-hint';
+    el.textContent = '需密码';
+    if (tip) tip.textContent = '一键启停与故障复位需先验证操作密码';
+  }
+}
+
+/* 控制接口调用：统一处理后端返回的 ok/message */
+async function callControlApi(path, body){
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body || {})
+  });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return res.json();
+}
+
+/* 密码弹窗：验证成功后自动继续执行原命令 */
+let pwdPending = null;
+function askPassword(text, cb){
+  $('pwdLine').textContent = text;
+  $('pwdMsg').textContent = '';
+  $('pwdInput').value = '';
+  $('pwdMask').classList.add('show');
+  pwdPending = cb;
+  setTimeout(() => $('pwdInput').focus(), 30);
+}
+
+function closePwdModal(){
+  $('pwdMask').classList.remove('show');
+  pwdPending = null;
+}
+
+$('pwdCancel').onclick = closePwdModal;
+$('pwdInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') $('pwdOk').click();
+});
+$('pwdOk').onclick = async () => {
+  const pwd = $('pwdInput').value.trim();
+  if (!pwd){
+    $('pwdMsg').textContent = '请输入操作密码';
+    return;
+  }
+
+  const okBtn = $('pwdOk');
+  okBtn.disabled = true;
+  $('pwdMsg').textContent = '正在验证…';
+
+  try {
+    const r = await callControlApi('/api/exhaust/control/auth', {password: pwd});
+    if (!r.ok){
+      $('pwdMsg').textContent = r.message || '密码校验失败';
+      $('pwdInput').value = '';
+      $('pwdInput').focus();
+
+      // 后端提示已锁定时，记录截止时间，页面同步显示锁定倒计时
+      const m = /锁定\s*(\d+)\s*分钟/.exec(r.message || '');
+      if (m){
+        ctrlLockedUntil = Date.now() + Number(m[1]) * 60 * 1000;
+        closePwdModal();
+        updateLockHint();
+      }
+      return;
+    }
+
+    ctrlTicket = r.ticket;
+    ctrlTicketAt = Date.now();
+    ctrlTicketMinutes = r.ticketMinutes || 5;
+    ctrlLockedUntil = 0;
+    updateLockHint();
+
+    const cb = pwdPending;
+    $('pwdMask').classList.remove('show');
+    pwdPending = null;
+    if (cb) await cb();
+  } catch (err){
+    console.error('[远程控制] 密码校验失败:', err);
+    $('pwdMsg').textContent = '密码校验请求失败，请检查网络或服务状态';
+  } finally {
+    okBtn.disabled = false;
+  }
+};
+
+/* 确认弹窗：二次确认后真正下发命令 */
 let pending = null;
 function askConfirm(text, cb){
   $('mText').textContent = text;
@@ -522,27 +693,68 @@ $('mOk').onclick = async () => {
   render();
 };
 
+/* 真正下发命令：带上票据调用后端，后端再走 TCP 写命令帧 */
+async function sendCommand(action){
+  const station = activeStation;
+  try {
+    const r = await callControlApi('/api/exhaust/control/execute', {
+      ticket: ctrlTicket,
+      action,
+      station
+    });
+
+    if (!r.ok){
+      if (r.needAuth){
+        clearTicket();
+        askPassword(`「${ACTIONS[action].label}」需要验证操作密码`, () => sendCommand(action));
+        return;
+      }
+      showToast(r.message || '命令下发失败', 'error');
+      return;
+    }
+
+    showToast(r.message || '命令已下发', 'success');
+  } catch (err){
+    console.error('[远程控制] 命令下发失败:', err);
+    showToast('命令下发请求失败，请检查网络或服务状态', 'error');
+  }
+}
+
+/* 按钮点击流程：先判联锁 → 再判密码 → 最后二次确认 → 下发 */
 document.querySelectorAll('.hbtn').forEach(btn => {
   btn.addEventListener('click', () => {
     const act = ACTIONS[btn.dataset.act];
     if (!act) return;
+    if (btn.disabled) return;
 
     const stationName = STATION_NAMES[activeStation];
 
-    if (btn.dataset.act === 'mode'){
-      const next = !getBit(0,0) ? 1 : 0;
-      askConfirm(`确认将「${stationName}」切换为${next ? '远程' : '就地'}模式？`, async () => {
-        await writeToDevice({type:'bit', off:0, bit:0, value:next, station:activeStation});
+    // 密码锁定期间直接提示，不弹密码框，避免无效尝试
+    if (lockRemainSeconds() > 0){
+      showToast(`密码错误次数过多，请 ${lockRemainSeconds()} 秒后重试`, 'error');
+      return;
+    }
+
+    // 票据有效则直接进入确认，否则先要密码
+    if (!ticketValid()){
+      askPassword(`对「${stationName}」执行「${act.label}」需要验证操作密码`, () => {
+        askConfirm(`确认对「${stationName}」执行「${act.label}」？`, () => sendCommand(btn.dataset.act));
       });
       return;
     }
-    askConfirm(`确认对「${stationName}」执行「${act.label}」？`, async () => {
-      for (const [off, bit, val] of act.bits){
-        await writeToDevice({type:'bit', off, bit, value:val, station:activeStation});
-      }
-    });
+
+    askConfirm(`确认对「${stationName}」执行「${act.label}」？`, () => sendCommand(btn.dataset.act));
   });
 });
+
+/* 票据到期后自动刷新提示，避免页面长时间停留后状态显示滞后 */
+setInterval(() => {
+  if (ctrlTicket && !ticketValid()){
+    clearTicket();
+  } else {
+    updateLockHint();
+  }
+}, 30000);
 
 /* ===================== 电能消耗分析（柱状图） ===================== */
 let energyChart = null;
@@ -701,10 +913,49 @@ function refreshEnergyForStation(){
   loadEnergyChart();
 }
 
+/* 控制可用性初始化：读取后端配置的票据有效期与锁定状态，页面加载即反映真实防护状态 */
+async function initControlStatus(){
+  try {
+    const res = await fetch('/api/exhaust/control/status');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const r = await res.json();
+
+    ctrlTicketMinutes = r.ticketMinutes || 5;
+
+    // 控制功能整体关闭：全部按钮禁用，提示固定
+    if (!r.enabled){
+      ctrlDisabled = true;
+      document.querySelectorAll('.hbtn').forEach(b => {
+        b.disabled = true;
+        b.classList.add('disabled');
+      });
+      updateLockHint();
+      return;
+    }
+
+    ctrlDisabled = false;
+
+    // 后端处于密码错误锁定：记录截止时间，由 updateLockHint 统一显示倒计时
+    if (r.locked && r.lockRemainingSeconds > 0){
+      ctrlLockedUntil = Date.now() + r.lockRemainingSeconds * 1000;
+    } else {
+      ctrlLockedUntil = 0;
+    }
+
+    updateLockHint();
+  } catch (err){
+    console.error('[远程控制] 状态读取失败:', err);
+    updateLockHint();
+  }
+}
+
 /* ===================== 启动 ===================== */
 buildDWTable();
 render();
 dwFirstPaint = false;
+
+// 远程控制：初始化密码防护状态
+initControlStatus();
 
 // 电能消耗分析：初始化日期选择器并加载首屏数据
 initEnergyDate();

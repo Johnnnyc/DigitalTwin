@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="/css/dashboard.css?v=20260723d">
     <link rel="stylesheet" href="/css/hengliang-2.5d.css?v=20260814g">
     <link rel="stylesheet" href="/css/qiaoke.css?v=20260811a">
-    <link rel="stylesheet" href="/css/exhaust.css?v=20261214a">
+    <link rel="stylesheet" href="/css/exhaust.css?v=20261217a">
     <script src="/js/three.min.js"></script>
     <script src="/js/GLTFLoader.js"></script>
     <script src="/js/OrbitControls.js"></script>
@@ -776,15 +776,15 @@
                                     <div class="alarm-bar">
                                         <div class="alarm off" id="al-dp">
                                             <svg class="ico" viewBox="0 0 24 24" fill="none"><path d="M12 3 21.5 20H2.5L12 3Z" stroke="#8fb6d6" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 9v5M12 16.6v.6" stroke="#8fb6d6" stroke-width="2" stroke-linecap="round"/></svg>
-                                            <span class="t">压差报警</span><span class="s">未启用</span>
+                                            <span class="t">压差报警</span><span class="s">正常</span>
                                         </div>
                                         <div class="alarm off" id="al-tp">
                                             <svg class="ico" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.6" stroke="#8fb6d6" stroke-width="1.6" opacity=".7"/><path d="M12 6.6v6M12 15.6v.6" stroke="#8fb6d6" stroke-width="2" stroke-linecap="round"/></svg>
-                                            <span class="t">温度报警</span><span class="s">未启用</span>
+                                            <span class="t">温度报警</span><span class="s">正常</span>
                                         </div>
                                         <div class="alarm off" id="al-lv">
-                                            <svg class="ico" viewBox="0 0 24 24" fill="none"><path d="M4 8h16M4 12h16M4 16h10" stroke="#8fb6d6" stroke-width="1.6" stroke-linecap="round"/><circle cx="18" cy="16" r="2.6" fill="#8fb6d6"/></svg>
-                                            <span class="t">液位报警</span><span class="s">未启用</span>
+                                            <svg class="ico" viewBox="0 0 24 24" fill="none"><path d="M12 3.2 4.6 6.4v5.2c0 4.6 3.1 8.1 7.4 9.2 4.3-1.1 7.4-4.6 7.4-9.2V6.4L12 3.2Z" stroke="#8fb6d6" stroke-width="1.6"/><path d="M12 9v4M12 15.4v.6" stroke="#8fb6d6" stroke-width="2" stroke-linecap="round"/></svg>
+                                            <span class="t">急停报警</span><span class="s">正常</span>
                                         </div>
                                     </div>
                                 </div>
@@ -807,23 +807,23 @@
                                 <div class="p-body">
                                     <div class="ctrl-sub">
                                         <svg viewBox="0 0 24 24" fill="none">
-                                            <path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0" stroke="#5fd8ff" stroke-width="1.8" stroke-linecap="round"/>
-                                            <rect x="14" y="5" width="4" height="4" rx="1" fill="#7fe6ff"/>
-                                            <rect x="6" y="10" width="4" height="4" rx="1" fill="#7fe6ff"/>
-                                            <rect x="16" y="15" width="4" height="4" rx="1" fill="#7fe6ff"/>
+                                            <path d="M12 3.2 4.6 6.4v5.2c0 4.6 3.1 8.1 7.4 9.2 4.3-1.1 7.4-4.6 7.4-9.2V6.4L12 3.2Z" stroke="#5fd8ff" stroke-width="1.6" fill="rgba(53,210,255,.08)"/>
+                                            <path d="M8.6 12.2l2.4 2.4 4.4-4.6" stroke="#7fe6ff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
                                         </svg>
-                                        <span>远程手动控制</span>
+                                        <span>设备状态</span>
                                     </div>
 
-                                    <div class="btn-grid">
-                                        <button class="hbtn teal" data-act="mode">远程模式</button>
-                                        <button class="hbtn blue" data-act="fanStart">风机启动</button>
-                                        <button class="hbtn cyan" data-act="fanStop">风机停止</button>
-                                        <button class="hbtn violet" data-act="pumpStop">水泵停止</button>
-                                        <button class="hbtn blue" data-act="pumpStart">水泵启动</button>
-                                        <button class="hbtn rose" data-act="fanRoomStart">排风扇启动</button>
-                                        <button class="hbtn cyan" data-act="fanRoomStop">排风扇停止</button>
-                                        <button class="hbtn violet" data-act="silence">故障消音</button>
+                                    <div class="st-grid">
+                                        <div class="st-item" id="st-sysrun"><i></i><span>系统运行</span></div>
+                                        <div class="st-item" id="st-estop"><i></i><span>急停</span></div>
+                                        <div class="st-item" id="st-buzzer"><i></i><span>蜂鸣器</span></div>
+                                        <div class="st-item" id="st-auto"><i></i><span>手自动</span></div>
+                                        <div class="st-item" id="st-powder"><i></i><span>喷粉启停</span></div>
+                                        <div class="st-item" id="st-cutoff"><i></i><span>截止阀</span></div>
+                                        <div class="st-item" id="st-fire"><i></i><span>消防阀</span></div>
+                                        <div class="st-item" id="st-fan"><i></i><span>风机运行</span></div>
+                                        <div class="st-item" id="st-coolfan"><i></i><span>冷却风扇</span></div>
+                                        <div class="st-item" id="st-exfan"><i></i><span>排风扇</span></div>
                                     </div>
 
                                     <div class="divider"></div>
@@ -834,12 +834,16 @@
                                             <path d="M12 7.4v4.8l3.4 2" stroke="#7fe6ff" stroke-width="1.6" stroke-linecap="round"/>
                                         </svg>
                                         <span>一键控制</span>
+                                        <span class="lock-hint" id="lockHint">需密码</span>
                                     </div>
 
-                                    <div class="btn-grid">
-                                        <button class="hbtn amber" data-act="oneStart">一键启动</button>
-                                        <button class="hbtn ghost" data-act="oneStop">一键停止</button>
+                                    <div class="btn-grid one-grid">
+                                        <button class="hbtn amber" data-act="start">一键启动</button>
+                                        <button class="hbtn ghost" data-act="stop">一键停止</button>
+                                        <button class="hbtn teal" data-act="reset">故障复位</button>
                                     </div>
+
+                                    <div class="pwd-tip" id="pwdTip">一键启停与故障复位需先验证操作密码</div>
 
                                     <div class="divider"></div>
 
@@ -895,6 +899,23 @@
                     </section>
                 </div>
 
+                <!-- 密码验证弹窗 -->
+                <div class="mask" id="pwdMask">
+                    <div class="modal">
+                        <div class="m-head">操作密码验证</div>
+                        <div class="m-body">
+                            <div class="pwd-line" id="pwdLine">请输入操作密码后执行该命令</div>
+                            <input class="pwd-input" id="pwdInput" type="password" autocomplete="off"
+                                   placeholder="请输入操作密码" maxlength="32">
+                            <div class="pwd-msg" id="pwdMsg"></div>
+                        </div>
+                        <div class="m-foot">
+                            <button class="mbtn cancel" id="pwdCancel">取消</button>
+                            <button class="mbtn ok" id="pwdOk">验证并执行</button>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- 确认弹窗 -->
                 <div class="mask" id="mask">
                     <div class="modal">
@@ -913,6 +934,6 @@
     <div class="toast-container" id="toastContainer"></div>
 
     <script src="/js/dashboard.js?v=20261214b"></script>
-    <script src="/js/exhaust.js?v=20261214a"></script>
+    <script src="/js/exhaust.js?v=20261217a"></script>
 </body>
 </html>
